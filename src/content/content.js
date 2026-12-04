@@ -4,6 +4,14 @@
  */
 
 (function () {
+  // 嚴格限制：僅在 LINE 官方帳號相關網頁 (chat.line.biz / manager.line.biz) 啟用
+  if (typeof window !== 'undefined' && window.location) {
+    const host = window.location.hostname || '';
+    if (!host.endsWith('line.biz')) {
+      return;
+    }
+  }
+
   if (document.getElementById('wuyi-helper-root')) {
     return; // 避免重複注入
   }
@@ -51,8 +59,8 @@
 
   // 2. 渲染 UI HTML (懸浮鈕在右邊，跳出面板在畫面最左側且自動將網頁往右推)
   root.innerHTML = `
-    <!-- 右側懸浮把手 -->
-    <div class="wuyi-handle-pill" id="wuyiHandle">
+    <!-- 右側懸浮把手 (按住可上下拖曳移動位置) -->
+    <div class="wuyi-handle-pill" id="wuyiHandle" title="點擊開啟/收合，按住可上下拖曳移動位置">
       🍰 梧藝下單
     </div>
 
@@ -99,81 +107,106 @@
           </button>
         </div>
 
-        <!-- 圖片與訂單內容管理區 (依需求分成 1️⃣花束 與 2️⃣蛋糕 兩大部分) -->
-        <div class="wuyi-images-vertical">
-          <!-- 1. 💐花束(截圖) -->
-          <div class="wuyi-img-section-slot">
-            <div class="wuyi-slot-header">
-              <span class="wuyi-slot-title">💐花束(截圖)</span>
-              <div class="wuyi-slot-actions">
-                <button type="button" class="wuyi-btn-add-slot" data-group="flower" title="多加一個花束截圖空格">新增</button>
-                <button type="button" class="wuyi-btn-clear-slot" data-group="flower" id="btnClearFlower">清除</button>
+        <!-- 圖片與訂單內容管理區 (支援 1️⃣2️⃣3️⃣4️⃣ 多組花單與多組蛋糕動態新增) -->
+        <div class="wuyi-images-vertical" id="wuyiImagesVertical">
+          <!-- 💐 花單容器 -->
+          <div id="wuyiFlowerGroupsContainer">
+            <div class="wuyi-order-group-card" data-group-type="flower" data-group-index="0" id="flowerGroup_0">
+              <div class="wuyi-img-section-slot">
+                <div class="wuyi-slot-header">
+                  <span class="wuyi-slot-title">💐花束(截圖)</span>
+                  <div class="wuyi-slot-actions">
+                    <button type="button" class="wuyi-btn-add-slot" data-group="flower" title="多加一個花束截圖空格">新增</button>
+                    <button type="button" class="wuyi-btn-clear-slot" data-group="flower" id="btnClearFlower">清除</button>
+                  </div>
+                </div>
+                <div class="wuyi-boxes-row" id="rowFlower">
+                  <div class="wuyi-box-dropzone" id="boxFlower0" title="可拖曳圖片至此，或點擊選取檔案">
+                    <div class="wuyi-box-placeholder">+ 圖1</div>
+                  </div>
+                  <div class="wuyi-box-dropzone" id="boxFlower1" title="可拖曳圖片至此，或點擊選取檔案">
+                    <div class="wuyi-box-placeholder">+ 圖2</div>
+                  </div>
+                </div>
               </div>
-            </div>
-            <div class="wuyi-boxes-row" id="rowFlower">
-              <div class="wuyi-box-dropzone" id="boxFlower0" title="可拖曳圖片至此，或點擊選取檔案">
-                <div class="wuyi-box-placeholder">+ 圖1</div>
-              </div>
-              <div class="wuyi-box-dropzone" id="boxFlower1" title="可拖曳圖片至此，或點擊選取檔案">
-                <div class="wuyi-box-placeholder">+ 圖2</div>
+
+              <!-- 1️⃣ 花束訂單內容 -->
+              <div class="wuyi-form-group" style="margin-top: -4px;">
+                <div class="wuyi-label-row">
+                  <span class="wuyi-label wuyi-item-label" id="labelFlower_0">📝 1️⃣ 花束訂單內容：</span>
+                  <button type="button" class="wuyi-btn-inline-copy btn-copy-item-direct" data-type="flower" data-index="0" id="btnCopyFlowerDirect">📋 複製花束</button>
+                </div>
+                <textarea class="wuyi-textarea txt-order-item" data-type="flower" data-index="0" id="txtFlowerOrder" rows="4" placeholder="若無花束訂單請填寫「無」..."></textarea>
               </div>
             </div>
           </div>
 
-          <!-- 1️⃣ 花束訂單內容 (介於花束截圖與蛋糕截圖之間) -->
-          <div class="wuyi-form-group" style="margin-top: -4px;">
-            <div class="wuyi-label-row">
-              <span class="wuyi-label">📝 1️⃣ 花束訂單內容：</span>
-              <button type="button" class="wuyi-btn-inline-copy" id="btnCopyFlowerDirect">📋 複製花束</button>
-            </div>
-            <textarea class="wuyi-textarea" id="txtFlowerOrder" rows="4" placeholder="若無花束訂單請填寫「無」..."></textarea>
+          <!-- 新增花單按鈕 -->
+          <div class="wuyi-add-group-action-row">
+            <button type="button" class="wuyi-btn-add-group wuyi-btn-add-flower" id="btnAddFlowerGroup" title="新增一組花束截圖與花束訂單內容">
+              ➕ 新增花單
+            </button>
           </div>
 
-          <!-- 2. 🎂蛋糕(截圖) -->
-          <div class="wuyi-img-section-slot">
-            <div class="wuyi-slot-header">
-              <span class="wuyi-slot-title">🎂蛋糕(截圖)</span>
-              <div class="wuyi-slot-actions">
-                <button type="button" class="wuyi-btn-add-slot" data-group="cake" title="多加一個蛋糕款式截圖空格">新增</button>
-                <button type="button" class="wuyi-btn-clear-slot" data-group="cake" id="btnClearCake">清除</button>
+          <!-- 🎂 蛋糕容器 -->
+          <div id="wuyiCakeGroupsContainer">
+            <div class="wuyi-order-group-card" data-group-type="cake" data-group-index="0" id="cakeGroup_0">
+              <div class="wuyi-img-section-slot">
+                <div class="wuyi-slot-header">
+                  <span class="wuyi-slot-title">🎂蛋糕(截圖)</span>
+                  <div class="wuyi-slot-actions">
+                    <button type="button" class="wuyi-btn-add-slot" data-group="cake" title="多加一個蛋糕款式截圖空格">新增</button>
+                    <button type="button" class="wuyi-btn-clear-slot" data-group="cake" id="btnClearCake">清除</button>
+                  </div>
+                </div>
+                <div class="wuyi-boxes-row" id="rowCake">
+                  <div class="wuyi-box-dropzone" id="boxCake0" title="可拖曳圖片至此，或點擊選取檔案">
+                    <div class="wuyi-box-placeholder">+ 款式1</div>
+                  </div>
+                  <div class="wuyi-box-dropzone" id="boxCake1" title="可拖曳圖片至此，或點擊選取檔案">
+                    <div class="wuyi-box-placeholder">+ 款式2</div>
+                  </div>
+                  <div class="wuyi-box-dropzone" id="boxCake2" title="可拖曳圖片至此，或點擊選取檔案">
+                    <div class="wuyi-box-placeholder">+ 款式3</div>
+                  </div>
+                </div>
               </div>
-            </div>
-            <div class="wuyi-boxes-row" id="rowCake">
-              <div class="wuyi-box-dropzone" id="boxCake0" title="可拖曳圖片至此，或點擊選取檔案">
-                <div class="wuyi-box-placeholder">+ 款式1</div>
+
+              <!-- 3. 🕯️蠟燭(截圖) -->
+              <div class="wuyi-img-section-slot">
+                <div class="wuyi-slot-header">
+                  <span class="wuyi-slot-title">🕯️蠟燭(截圖)</span>
+                  <div class="wuyi-slot-actions">
+                    <button type="button" class="wuyi-btn-add-slot" data-group="addon" title="多加一個蠟燭配件截圖空格">新增</button>
+                    <button type="button" class="wuyi-btn-clear-slot" data-group="addon" id="btnClearAddon">清除</button>
+                  </div>
+                </div>
+                <div class="wuyi-boxes-row" id="rowAddon">
+                  <div class="wuyi-box-dropzone" id="boxAddon0" title="可拖曳圖片至此，或點擊選取檔案">
+                    <div class="wuyi-box-placeholder">+ 蠟燭圖</div>
+                  </div>
+                </div>
               </div>
-              <div class="wuyi-box-dropzone" id="boxCake1" title="可拖曳圖片至此，或點擊選取檔案">
-                <div class="wuyi-box-placeholder">+ 款式2</div>
-              </div>
-              <div class="wuyi-box-dropzone" id="boxCake2" title="可拖曳圖片至此，或點擊選取檔案">
-                <div class="wuyi-box-placeholder">+ 款式3</div>
+
+              <!-- 2️⃣ 蛋糕訂單內容 -->
+              <div class="wuyi-form-group" style="margin-top: -4px;">
+                <div class="wuyi-label-row">
+                  <span class="wuyi-label wuyi-item-label" id="labelCake_0">📝 2️⃣ 蛋糕訂單內容：</span>
+                  <div class="wuyi-btn-inline-group">
+                    <button type="button" class="wuyi-btn-inline-copy btn-copy-item-direct" data-type="cake" data-index="0" id="btnCopyCakeDirect" title="複製純訂單內容">📋 複製訂單</button>
+                    <button type="button" class="wuyi-btn-inline-copy wuyi-btn-copy-pricing" id="btnCopyOrderWithPricing" title="複製訂單文字與金額明細">📋 訂單+金額</button>
+                  </div>
+                </div>
+                <textarea class="wuyi-textarea txt-order-item" data-type="cake" data-index="0" id="txtCakeOrder" rows="7" placeholder="點擊一鍵抓取自動帶入蛋糕與取貨資訊，無蛋糕則填寫「無」..."></textarea>
               </div>
             </div>
           </div>
 
-          <!-- 3. 🕯️蠟燭(截圖) -->
-          <div class="wuyi-img-section-slot">
-            <div class="wuyi-slot-header">
-              <span class="wuyi-slot-title">🕯️蠟燭(截圖)</span>
-              <div class="wuyi-slot-actions">
-                <button type="button" class="wuyi-btn-add-slot" data-group="addon" title="多加一個蠟燭配件截圖空格">新增</button>
-                <button type="button" class="wuyi-btn-clear-slot" data-group="addon" id="btnClearAddon">清除</button>
-              </div>
-            </div>
-            <div class="wuyi-boxes-row" id="rowAddon">
-              <div class="wuyi-box-dropzone" id="boxAddon0" title="可拖曳圖片至此，或點擊選取檔案">
-                <div class="wuyi-box-placeholder">+ 蠟燭圖</div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 2️⃣ 蛋糕訂單內容 (緊接在蛋糕與蠟燭截圖之後) -->
-          <div class="wuyi-form-group" style="margin-top: -4px;">
-            <div class="wuyi-label-row">
-              <span class="wuyi-label">📝 2️⃣ 蛋糕訂單內容：</span>
-              <button type="button" class="wuyi-btn-inline-copy" id="btnCopyCakeDirect">📋 複製蛋糕</button>
-            </div>
-            <textarea class="wuyi-textarea" id="txtCakeOrder" rows="7" placeholder="點擊一鍵抓取自動帶入蛋糕與取貨資訊，無蛋糕則填寫「無」..."></textarea>
+          <!-- 新增蛋糕按鈕 -->
+          <div class="wuyi-add-group-action-row">
+            <button type="button" class="wuyi-btn-add-group wuyi-btn-add-cake" id="btnAddCakeGroup" title="新增一組蛋糕截圖、蠟燭截圖與蛋糕訂單內容">
+              ➕ 新增蛋糕
+            </button>
           </div>
         </div>
 
@@ -183,6 +216,9 @@
           <input type="text" class="wuyi-input-date-tag" id="inputDateTag" placeholder="例：1102" maxlength="10">
           <button type="button" class="wuyi-btn-add-line-tag" id="btnAddLineTag" title="直接在 LINE 右側客戶資料新增此日期標籤">
             ＋ 新增標籤
+          </button>
+          <button type="button" class="wuyi-btn-view-sheet-date" id="btnViewSheetDate" title="開啟 Google 試算表只檢視此固定日期的全部訂單">
+            🔍 試算表只看此日
           </button>
         </div>
 
@@ -200,13 +236,13 @@
       <div class="wuyi-footer">
         <!-- 核心輸出：小卡圖片 (不含金額) ＆ 🎂💐 快速訊息發送鈕 -->
         <div class="wuyi-card-copy-row">
-          <button class="wuyi-btn-action wuyi-btn-card-copy" id="btnCopyCard">
-            🖼️ 一鍵複製取貨確認小卡 (直接貼 LINE)
+          <button class="wuyi-btn-action wuyi-btn-card-copy" id="btnCopyCard" title="一鍵複製取貨確認小卡：直接貼小卡至 LINE 給客人確認，並同步上傳至 Google Drive 雲端與寫入 Google 試算表">
+            🖼️ 一鍵複製取貨確認小卡 (貼 LINE ＋ 雲端 ＋ 試算表)
           </button>
-          <button type="button" class="wuyi-btn-quick-msg" id="btnQuickMsgCake" title="按 1 下：傳送蛋糕確認訊息給客人&#10;連按 3 下：編輯自訂訊息內容">
+          <button type="button" class="wuyi-btn-quick-msg" id="btnQuickMsgCake" title="按 1 下：複製蛋糕確認訊息至剪貼簿&#10;連按 3 下：編輯自訂訊息內容">
             🎂
           </button>
-          <button type="button" class="wuyi-btn-quick-msg" id="btnQuickMsgFlower" title="按 1 下：傳送花束確認訊息給客人&#10;連按 3 下：編輯自訂訊息內容">
+          <button type="button" class="wuyi-btn-quick-msg" id="btnQuickMsgFlower" title="按 1 下：複製花束確認訊息至剪貼簿&#10;連按 3 下：編輯自訂訊息內容">
             💐
           </button>
         </div>
@@ -217,9 +253,6 @@
           </button>
           <button class="wuyi-btn-action wuyi-btn-add-note" id="btnAddLineNote" title="自動將訂單內容寫入 LINE 右側記事本">
             📝 ＋ 新增記事本
-          </button>
-          <button class="wuyi-btn-action" id="btnDownloadCard">
-            💾 下載小卡圖檔
           </button>
         </div>
       </div>
@@ -249,10 +282,16 @@
   const btnClearCake = root.querySelector('#btnClearCake');
   const btnClearAddon = root.querySelector('#btnClearAddon');
 
+  const btnAddFlowerGroup = root.querySelector('#btnAddFlowerGroup');
+  const btnAddCakeGroup = root.querySelector('#btnAddCakeGroup');
+  const flowerGroupsContainer = root.querySelector('#wuyiFlowerGroupsContainer');
+  const cakeGroupsContainer = root.querySelector('#wuyiCakeGroupsContainer');
+
   const inputDateTag = root.querySelector('#inputDateTag');
   const btnAddLineTag = root.querySelector('#btnAddLineTag');
   const btnCopyFlowerDirect = root.querySelector('#btnCopyFlowerDirect');
   const btnCopyCakeDirect = root.querySelector('#btnCopyCakeDirect');
+  const btnCopyOrderWithPricing = root.querySelector('#btnCopyOrderWithPricing');
   const btnCopyPricingDirect = root.querySelector('#btnCopyPricingDirect');
   const txtFlowerOrder = root.querySelector('#txtFlowerOrder');
   const txtCakeOrder = root.querySelector('#txtCakeOrder');
@@ -261,16 +300,105 @@
   const btnCopyCard = root.querySelector('#btnCopyCard');
   const btnCopyOrder = root.querySelector('#btnCopyOrder');
   const btnAddLineNote = root.querySelector('#btnAddLineNote');
-  const btnDownloadCard = root.querySelector('#btnDownloadCard');
   const toast = root.querySelector('#wuyiToast');
 
   // 3. UI 互動事件綁定
+
+  // 支援右側懸浮把手上下拖曳移動 (記住使用者自訂垂直位置)
+  let isHandleDragging = false;
+  let handleStartY = 0;
+  let handleStartTop = 0;
+  let handleHasDragged = false;
+  let handleJustDragged = false;
+
+  function applyHandleTop(topPx) {
+    const pillHeight = handlePill.offsetHeight || 42;
+    const minY = 10;
+    const maxY = Math.max(minY, (window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 800) - pillHeight - 10);
+    const clamped = Math.max(minY, Math.min(maxY, topPx));
+    handlePill.style.setProperty('top', clamped + 'px', 'important');
+    handlePill.style.setProperty('transform', 'none', 'important');
+  }
+
+  function loadSavedHandlePosition() {
+    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+      chrome.storage.local.get(['wuyiHandleTop'], (res) => {
+        if (res && typeof res.wuyiHandleTop === 'number') {
+          applyHandleTop(res.wuyiHandleTop);
+        }
+      });
+    } else if (typeof localStorage !== 'undefined') {
+      const saved = localStorage.getItem('wuyiHandleTop');
+      if (saved) {
+        applyHandleTop(parseFloat(saved));
+      }
+    }
+  }
+
+  handlePill.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    isHandleDragging = true;
+    handleHasDragged = false;
+    handleStartY = e.clientY;
+    handleStartTop = handlePill.getBoundingClientRect().top;
+    try {
+      handlePill.setPointerCapture(e.pointerId);
+    } catch (_) {}
+  });
+
+  handlePill.addEventListener('pointermove', (e) => {
+    if (!isHandleDragging) return;
+    const deltaY = e.clientY - handleStartY;
+    if (!handleHasDragged && Math.abs(deltaY) > 3) {
+      handleHasDragged = true;
+      handlePill.classList.add('wuyi-handle-pill-dragging');
+    }
+    if (handleHasDragged) {
+      applyHandleTop(handleStartTop + deltaY);
+      e.preventDefault();
+    }
+  });
+
+  const onHandlePointerUp = (e) => {
+    if (!isHandleDragging) return;
+    isHandleDragging = false;
+    handlePill.classList.remove('wuyi-handle-pill-dragging');
+    try {
+      handlePill.releasePointerCapture(e.pointerId);
+    } catch (_) {}
+
+    if (handleHasDragged) {
+      handleJustDragged = true;
+      const currentTop = handlePill.getBoundingClientRect().top;
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+        chrome.storage.local.set({ wuyiHandleTop: currentTop });
+      } else if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('wuyiHandleTop', currentTop);
+      }
+      setTimeout(() => {
+        handleJustDragged = false;
+      }, 150);
+    }
+  };
+
+  handlePill.addEventListener('pointerup', onHandlePointerUp);
+  handlePill.addEventListener('pointercancel', onHandlePointerUp);
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', () => {
+      const currentTop = handlePill.getBoundingClientRect().top;
+      applyHandleTop(currentTop);
+    });
+  }
+
+  loadSavedHandlePosition();
 
   // 紀錄目前開啟的永遠置頂獨立視窗 (Document Picture-in-Picture)
   let activePipWindow = null;
 
   // 展開/收合
   handlePill.addEventListener('click', () => {
+    if (handleJustDragged) return;
     if (activePipWindow && !activePipWindow.closed) {
       activePipWindow.focus();
       showToast('📌 獨立置頂視窗已開啟並聚焦！');
@@ -350,10 +478,23 @@
         });
         return true;
       } else if (msg && msg.action === 'sendLineChatMessage') {
-        sendTextMessageToLineChat(msg.text).then(res => {
+        pasteTextToLineChatInput(msg.text, msg.autoSend !== false).then(res => {
           showToast(res.message);
           sendResponse(res);
         });
+        return true;
+      } else if (msg && msg.action === 'pasteLineCardImage') {
+        if (msg.dataUrl) {
+          fetch(msg.dataUrl)
+            .then(r => r.blob())
+            .then(blob => pasteBlobToLineChat(blob, msg.filename || '梧藝取貨確認小卡.png'))
+            .then(pasted => sendResponse({ success: true, pasted }))
+            .catch(() => sendResponse({ success: false }));
+        } else {
+          copyCardImageAndPaste().then(() => {
+            sendResponse({ success: true });
+          });
+        }
         return true;
       } else if (msg && msg.action === 'getCurrentOrderHelperState') {
         sendResponse({
@@ -528,17 +669,25 @@
     addon: '蠟燭'
   };
 
+  function getGroupLabel(group) {
+    if (!group) return '截圖';
+    if (group.startsWith('flower')) return '花束';
+    if (group.startsWith('cake')) return '蛋糕';
+    if (group.startsWith('addon')) return '蠟燭';
+    return GROUP_LABELS[group] || '截圖';
+  }
+
   const hiddenFileInputContent = root.querySelector('#wuyiHiddenFileInputContent');
   let currentUploadTarget = null; // { group, index }
   let currentDraggingBox = null; // { group, index }
 
   function renderGroupBoxes(group) {
-    const rowId = 'row' + group.charAt(0).toUpperCase() + group.slice(1);
+    const rowId = group.startsWith('row') ? group : ('row' + group.charAt(0).toUpperCase() + group.slice(1));
     const row = panel.querySelector('#' + rowId) || root.querySelector('#' + rowId);
     if (!row) return;
 
     row.innerHTML = '';
-    const list = state.images[group];
+    const list = state.images[group] || [];
 
     list.forEach((dataUrl, idx) => {
       const box = document.createElement('div');
@@ -548,9 +697,9 @@
       box.dataset.index = idx;
 
       let placeholderText = '';
-      if (group === 'flower') placeholderText = '+ 圖' + (idx + 1);
-      else if (group === 'cake') placeholderText = '+ 款式' + (idx + 1);
-      else if (group === 'addon') placeholderText = idx === 0 ? '+ 蠟燭圖' : '+ 蠟燭' + (idx + 1);
+      if (group.startsWith('flower')) placeholderText = '+ 圖' + (idx + 1);
+      else if (group.startsWith('cake')) placeholderText = '+ 款式' + (idx + 1);
+      else if (group.startsWith('addon')) placeholderText = idx === 0 ? '+ 蠟燭圖' : '+ 蠟燭' + (idx + 1);
 
       if (dataUrl) {
         box.setAttribute('draggable', 'true');
@@ -591,7 +740,7 @@
             e.preventDefault();
             list[idx] = null;
             renderGroupBoxes(group);
-            showToast('已清除 ' + GROUP_LABELS[group] + ' 截圖');
+            showToast('已清除 ' + getGroupLabel(group) + ' 截圖');
           });
         }
       } else {
@@ -669,7 +818,7 @@
           reader.onload = (evt) => {
             state.images[group][idx] = evt.target.result;
             renderGroupBoxes(group);
-            showToast('✅ ' + GROUP_LABELS[group] + ' 截圖已加入！');
+            showToast('✅ ' + getGroupLabel(group) + ' 截圖已加入！');
           };
           reader.readAsDataURL(f);
           return;
@@ -692,7 +841,7 @@
         const finalUrl = res && res.dataUrl ? res.dataUrl : url;
         state.images[group][idx] = finalUrl;
         renderGroupBoxes(group);
-        showToast('✅ ' + GROUP_LABELS[group] + ' 截圖已加入！');
+        showToast('✅ ' + getGroupLabel(group) + ' 截圖已加入！');
       }
     });
   }
@@ -702,28 +851,30 @@
   renderGroupBoxes('cake');
   renderGroupBoxes('addon');
 
-  // 「新增」按鈕：多加一個截圖空格 (花束、蛋糕、蠟燭)
-  panel.querySelectorAll('.wuyi-btn-add-slot').forEach(btn => {
-    btn.addEventListener('click', (e) => {
+  // 透過事件代理處理所有截圖格「新增」與「清除」按鈕 (全面支援主組與動態新增的花單/蛋糕組)
+  panel.addEventListener('click', (e) => {
+    const addSlotBtn = e.target.closest('.wuyi-btn-add-slot');
+    if (addSlotBtn) {
       e.stopPropagation();
-      const group = btn.getAttribute('data-group');
-      if (!group || !state.images[group]) return;
+      const group = addSlotBtn.getAttribute('data-group');
+      if (!group) return;
+      if (!state.images[group]) state.images[group] = [];
       state.images[group].push(null);
       renderGroupBoxes(group);
-      showToast('➕ 已為【' + GROUP_LABELS[group] + '】多加一個截圖空格！');
-    });
-  });
+      showToast('➕ 已為【' + getGroupLabel(group) + '】多加一個截圖空格！');
+      return;
+    }
 
-  // 「清除」按鈕：清除該分類的所有截圖
-  panel.querySelectorAll('.wuyi-btn-clear-slot').forEach(btn => {
-    btn.addEventListener('click', (e) => {
+    const clearSlotBtn = e.target.closest('.wuyi-btn-clear-slot');
+    if (clearSlotBtn) {
       e.stopPropagation();
-      const group = btn.getAttribute('data-group');
+      const group = clearSlotBtn.getAttribute('data-group');
       if (!group || !state.images[group]) return;
       state.images[group] = state.images[group].map(() => null);
       renderGroupBoxes(group);
-      showToast('已清除 ' + GROUP_LABELS[group] + ' 截圖');
-    });
+      showToast('已清除 ' + getGroupLabel(group) + ' 截圖');
+      return;
+    }
   });
 
   if (hiddenFileInputContent) {
@@ -741,7 +892,7 @@
           const { group, index } = currentUploadTarget;
           state.images[group][index] = dataUrl;
           renderGroupBoxes(group);
-          showToast('✅ 已新增【' + GROUP_LABELS[group] + '】圖片！');
+          showToast('✅ 已新增【' + getGroupLabel(group) + '】圖片！');
         }
       };
       reader.readAsDataURL(file);
@@ -1023,76 +1174,68 @@
     }
 
     if (candidateImages.length > 0) {
+      // 全並行平行抓取對話中的全部圖片 (大幅縮減一鍵抓取等待時間)
+      const fetchedResults = await Promise.all(
+        candidateImages.map(url => fetchImageViaServiceWorker(url))
+      );
+      const dataUrls = fetchedResults.map(r => (r && r.success && r.dataUrl) ? r.dataUrl : null);
+
       const hasFlower = split.flowerText && split.flowerText !== '無';
       const hasCake = split.cakeText && split.cakeText !== '無';
 
       if (hasFlower && !hasCake) {
         // 純花束訂單
-        for (let idx = 0; idx < candidateImages.length; idx++) {
-          const res = await fetchImageViaServiceWorker(candidateImages[idx]);
-          if (res && res.success && res.dataUrl) {
-            if (idx < state.images.flower.length) {
-              state.images.flower[idx] = res.dataUrl;
-            } else {
-              state.images.flower.push(res.dataUrl);
-            }
+        dataUrls.forEach((dUrl, idx) => {
+          if (!dUrl) return;
+          if (idx < state.images.flower.length) {
+            state.images.flower[idx] = dUrl;
+          } else {
+            state.images.flower.push(dUrl);
           }
-        }
+        });
         renderGroupBoxes('flower');
       } else if (hasFlower && hasCake) {
         // 花束 + 蛋糕混和訂單：依序填入花束、蛋糕、蠟燭配件
-        const resFlower = await fetchImageViaServiceWorker(candidateImages[0]);
-        if (resFlower && resFlower.success && resFlower.dataUrl) {
-          state.images.flower[0] = resFlower.dataUrl;
+        if (dataUrls[0]) {
+          state.images.flower[0] = dataUrls[0];
           renderGroupBoxes('flower');
         }
-        if (candidateImages.length > 1) {
-          const resCake = await fetchImageViaServiceWorker(candidateImages[1]);
-          if (resCake && resCake.success && resCake.dataUrl) {
-            state.images.cake[0] = resCake.dataUrl;
-            renderGroupBoxes('cake');
-          }
+        if (dataUrls[1]) {
+          state.images.cake[0] = dataUrls[1];
+          renderGroupBoxes('cake');
         }
-        if (candidateImages.length > 2) {
-          const resAddon = await fetchImageViaServiceWorker(candidateImages[2]);
-          if (resAddon && resAddon.success && resAddon.dataUrl) {
-            state.images.addon[0] = resAddon.dataUrl;
-            renderGroupBoxes('addon');
-          }
+        if (dataUrls[2]) {
+          state.images.addon[0] = dataUrls[2];
+          renderGroupBoxes('addon');
         }
-        if (candidateImages.length > 3) {
-          for (let idx = 3; idx < candidateImages.length; idx++) {
-            const resExtra = await fetchImageViaServiceWorker(candidateImages[idx]);
-            if (resExtra && resExtra.success && resExtra.dataUrl) {
-              state.images.cake.push(resExtra.dataUrl);
-            }
+        if (dataUrls.length > 3) {
+          for (let idx = 3; idx < dataUrls.length; idx++) {
+            if (dataUrls[idx]) state.images.cake.push(dataUrls[idx]);
           }
           renderGroupBoxes('cake');
         }
       } else {
         // 純蛋糕/配件
-        for (let idx = 0; idx < Math.min(3, candidateImages.length); idx++) {
-          const res = await fetchImageViaServiceWorker(candidateImages[idx]);
-          if (res && res.success && res.dataUrl) {
-            if (idx < state.images.cake.length) {
-              state.images.cake[idx] = res.dataUrl;
-            } else {
-              state.images.cake.push(res.dataUrl);
-            }
+        for (let idx = 0; idx < Math.min(3, dataUrls.length); idx++) {
+          const dUrl = dataUrls[idx];
+          if (!dUrl) continue;
+          if (idx < state.images.cake.length) {
+            state.images.cake[idx] = dUrl;
+          } else {
+            state.images.cake.push(dUrl);
           }
         }
         renderGroupBoxes('cake');
 
-        if (candidateImages.length > 3) {
-          for (let idx = 3; idx < candidateImages.length; idx++) {
+        if (dataUrls.length > 3) {
+          for (let idx = 3; idx < dataUrls.length; idx++) {
+            const dUrl = dataUrls[idx];
+            if (!dUrl) continue;
             const addonIdx = idx - 3;
-            const res = await fetchImageViaServiceWorker(candidateImages[idx]);
-            if (res && res.success && res.dataUrl) {
-              if (addonIdx < state.images.addon.length) {
-                state.images.addon[addonIdx] = res.dataUrl;
-              } else {
-                state.images.addon.push(res.dataUrl);
-              }
+            if (addonIdx < state.images.addon.length) {
+              state.images.addon[addonIdx] = dUrl;
+            } else {
+              state.images.addon.push(dUrl);
             }
           }
           renderGroupBoxes('addon');
@@ -1100,6 +1243,7 @@
       }
     }
 
+    state.isModifiedSinceLoad = false;
     showToast(`📋 已載入第 ${currentCandidateIndex + 1}/${orderCandidates.length} 則訂單對話`);
   }
 
@@ -1418,6 +1562,129 @@
     };
   }
 
+  const NUM_EMOJIS = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟'];
+
+  function updateGroupNumbering() {
+    let seq = 0;
+    const fCards = (panel || root).querySelectorAll('[data-group-type="flower"]');
+    fCards.forEach(c => {
+      const lbl = c.querySelector('.wuyi-item-label');
+      if (lbl) {
+        const num = NUM_EMOJIS[seq] || `${seq + 1}️⃣`;
+        lbl.textContent = `📝 ${num} 花束訂單內容：`;
+      }
+      seq++;
+    });
+
+    const cCards = (panel || root).querySelectorAll('[data-group-type="cake"]');
+    cCards.forEach(c => {
+      const lbl = c.querySelector('.wuyi-item-label');
+      if (lbl) {
+        const num = NUM_EMOJIS[seq] || `${seq + 1}️⃣`;
+        lbl.textContent = `📝 ${num} 蛋糕訂單內容：`;
+      }
+      seq++;
+    });
+  }
+
+  function getGroupImages(type, index) {
+    const key = index === 0 ? type : `${type}_${index}`;
+    const list = state.images[key] || (index === 0 ? state.images[type] : []);
+    return (list || []).filter(Boolean);
+  }
+
+  function getAllOrderItems() {
+    const items = [];
+    let seq = 0;
+
+    // 花單組別
+    const fCards = (panel || root).querySelectorAll('[data-group-type="flower"]');
+    fCards.forEach((c) => {
+      const gIdx = parseInt(c.dataset.groupIndex || '0', 10);
+      const ta = c.querySelector('textarea');
+      const text = (ta ? ta.value : '').trim();
+      const imgs = getGroupImages('flower', gIdx);
+      const hasContent = Boolean(text && text !== '無') || imgs.length > 0;
+      if (hasContent || fCards.length === 1) {
+        if (hasContent) {
+          items.push({
+            type: 'flower',
+            index: seq++,
+            groupIndex: gIdx,
+            text: text || '無',
+            images: imgs
+          });
+        }
+      }
+    });
+
+    // 蛋糕組別
+    const cCards = (panel || root).querySelectorAll('[data-group-type="cake"]');
+    cCards.forEach((c) => {
+      const gIdx = parseInt(c.dataset.groupIndex || '0', 10);
+      const ta = c.querySelector('textarea');
+      const text = (ta ? ta.value : '').trim();
+      const cImgs = getGroupImages('cake', gIdx);
+      const aImgs = getGroupImages('addon', gIdx);
+      const hasContent = Boolean(text && text !== '無') || cImgs.length > 0 || aImgs.length > 0;
+      if (hasContent || cCards.length === 1) {
+        if (hasContent) {
+          items.push({
+            type: 'cake',
+            index: seq++,
+            groupIndex: gIdx,
+            text: text || '無',
+            images: cImgs,
+            addonImages: aImgs
+          });
+        }
+      }
+    });
+
+    // 容錯備援：若皆未選取但首筆有內容
+    if (items.length === 0) {
+      const fText = getFlowerOrderText();
+      const cText = getCakeOrderText();
+      let s = 0;
+      if (fText && fText !== '無') {
+        items.push({ type: 'flower', index: s++, groupIndex: 0, text: fText, images: getGroupImages('flower', 0) });
+      }
+      if (cText && cText !== '無') {
+        items.push({ type: 'cake', index: s++, groupIndex: 0, text: cText, images: getGroupImages('cake', 0), addonImages: getGroupImages('addon', 0) });
+      }
+    }
+
+    // 確保由 0 起算且依序標上 1️⃣, 2️⃣, 3️⃣, 4️⃣...
+    items.forEach((it, i) => {
+      it.index = i;
+      it.numEmoji = NUM_EMOJIS[i] || `${i + 1}️⃣`;
+    });
+
+    return items;
+  }
+
+  function formatItemTextWithNumber(text, index, type) {
+    let clean = (text || '').trim();
+    if (!clean || clean === '無') return '';
+    const numEmoji = NUM_EMOJIS[index] || `${index + 1}️⃣`;
+
+    clean = clean.replace(/^[1-9🔟]️⃣\s*/, '').trim();
+
+    if (type === 'flower') {
+      if (!/^(💐|精緻包裝花束|花束)/.test(clean)) {
+        return `${numEmoji} 💐精緻包裝花束💐\n${clean}`;
+      } else {
+        return `${numEmoji} ${clean}`;
+      }
+    } else {
+      if (!/^(🎂|客製化蛋糕|蛋糕|圖款)/.test(clean)) {
+        return `${numEmoji} 🎂客製化蛋糕🎂\n${clean}`;
+      } else {
+        return `${numEmoji} ${clean}`;
+      }
+    }
+  }
+
   function getFlowerOrderText() {
     return (txtFlowerOrder ? txtFlowerOrder.value : '').trim();
   }
@@ -1427,15 +1694,23 @@
   }
 
   function getCombinedOrderText() {
-    const f = getFlowerOrderText();
-    const c = getCakeOrderText();
-    const parts = [];
-    if (f && f !== '無') parts.push(f);
-    if (c && c !== '無') parts.push(c);
-    return parts.join('\n\n');
+    const items = getAllOrderItems();
+    if (items.length === 0) {
+      const f = getFlowerOrderText();
+      const c = getCakeOrderText();
+      const parts = [];
+      if (f && f !== '無') parts.push(formatItemTextWithNumber(f, 0, 'flower'));
+      if (c && c !== '無') parts.push(formatItemTextWithNumber(c, parts.length, 'cake'));
+      return parts.join('\n\n');
+    }
+
+    return items.map((it) => {
+      return formatItemTextWithNumber(it.text, it.index, it.type);
+    }).filter(Boolean).join('\n\n');
   }
 
   function onOrderInputChanged() {
+    state.isModifiedSinceLoad = true;
     const combined = getCombinedOrderText();
     state.orderState = Ext.parseOrderText(combined);
     if (inputDateTag && (state.orderState.pickup.dateTag || state.orderState.pickup.date)) {
@@ -1445,10 +1720,169 @@
 
   if (txtFlowerOrder) txtFlowerOrder.addEventListener('input', onOrderInputChanged);
   if (txtCakeOrder) txtCakeOrder.addEventListener('input', onOrderInputChanged);
+  if (inputDateTag) inputDateTag.addEventListener('input', () => { state.isModifiedSinceLoad = true; });
 
   txtPricing.addEventListener('input', () => {
+    state.isModifiedSinceLoad = true;
     state.pricingState = Ext.parsePricingText(txtPricing.value);
   });
+
+  // 動態新增花單與蛋糕組別
+  let flowerGroupCount = 0;
+  let cakeGroupCount = 0;
+
+  function addFlowerGroup() {
+    flowerGroupCount++;
+    const gIdx = flowerGroupCount;
+    const groupKey = `flower_${gIdx}`;
+    state.images[groupKey] = [null, null];
+
+    const card = document.createElement('div');
+    card.className = 'wuyi-order-group-card wuyi-added-group';
+    card.dataset.groupType = 'flower';
+    card.dataset.groupIndex = String(gIdx);
+    card.id = `flowerGroup_${gIdx}`;
+
+    card.innerHTML = `
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+        <span style="font-weight: bold; font-size: 13px; color: #db2777;">💐 花單組別</span>
+        <button type="button" class="wuyi-btn-remove-group" title="刪除此花單組別">✕ 刪除</button>
+      </div>
+      <div class="wuyi-img-section-slot">
+        <div class="wuyi-slot-header">
+          <span class="wuyi-slot-title">💐花束(截圖)</span>
+          <div class="wuyi-slot-actions">
+            <button type="button" class="wuyi-btn-add-slot" data-group="${groupKey}" title="多加一個花束截圖空格">新增</button>
+            <button type="button" class="wuyi-btn-clear-slot" data-group="${groupKey}">清除</button>
+          </div>
+        </div>
+        <div class="wuyi-boxes-row" id="rowFlower_${gIdx}"></div>
+      </div>
+      <div class="wuyi-form-group" style="margin-top: -4px;">
+        <div class="wuyi-label-row">
+          <span class="wuyi-label wuyi-item-label" id="labelFlower_${gIdx}">📝 花束訂單內容：</span>
+          <button type="button" class="wuyi-btn-inline-copy btn-copy-item-direct" data-type="flower" data-index="${gIdx}">📋 複製花束</button>
+        </div>
+        <textarea class="wuyi-textarea txt-order-item" data-type="flower" data-index="${gIdx}" rows="4" placeholder="填寫此花束訂單內容..."></textarea>
+      </div>
+    `;
+
+    // 刪除按鈕
+    card.querySelector('.wuyi-btn-remove-group').addEventListener('click', () => {
+      card.remove();
+      delete state.images[groupKey];
+      updateGroupNumbering();
+      onOrderInputChanged();
+      showToast('🗑️ 已刪除花單組別');
+    });
+
+    // 複製按鈕
+    card.querySelector('.btn-copy-item-direct').addEventListener('click', () => {
+      const ta = card.querySelector('textarea');
+      const text = ta ? ta.value.trim() : '';
+      if (!text) return showToast('⚠️ 目前沒有花束文字');
+      copyTextToClipboard(text);
+      showToast('📋 已複製花束訂單內容！');
+    });
+
+    // 輸入監聽
+    card.querySelector('textarea').addEventListener('input', onOrderInputChanged);
+
+    const container = (panel || root).querySelector('#wuyiFlowerGroupsContainer');
+    if (container) {
+      container.appendChild(card);
+    }
+    renderGroupBoxes(groupKey);
+    updateGroupNumbering();
+    showToast('➕ 已新增一組花單！');
+  }
+
+  function addCakeGroup() {
+    cakeGroupCount++;
+    const gIdx = cakeGroupCount;
+    const cakeKey = `cake_${gIdx}`;
+    const addonKey = `addon_${gIdx}`;
+    state.images[cakeKey] = [null, null, null];
+    state.images[addonKey] = [null];
+
+    const card = document.createElement('div');
+    card.className = 'wuyi-order-group-card wuyi-added-group';
+    card.dataset.groupType = 'cake';
+    card.dataset.groupIndex = String(gIdx);
+    card.id = `cakeGroup_${gIdx}`;
+
+    card.innerHTML = `
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+        <span style="font-weight: bold; font-size: 13px; color: #ea580c;">🎂 蛋糕組別</span>
+        <button type="button" class="wuyi-btn-remove-group" title="刪除此蛋糕組別">✕ 刪除</button>
+      </div>
+      <div class="wuyi-img-section-slot">
+        <div class="wuyi-slot-header">
+          <span class="wuyi-slot-title">🎂蛋糕(截圖)</span>
+          <div class="wuyi-slot-actions">
+            <button type="button" class="wuyi-btn-add-slot" data-group="${cakeKey}" title="多加一個蛋糕款式截圖空格">新增</button>
+            <button type="button" class="wuyi-btn-clear-slot" data-group="${cakeKey}">清除</button>
+          </div>
+        </div>
+        <div class="wuyi-boxes-row" id="rowCake_${gIdx}"></div>
+      </div>
+      <div class="wuyi-img-section-slot">
+        <div class="wuyi-slot-header">
+          <span class="wuyi-slot-title">🕯️蠟燭(截圖)</span>
+          <div class="wuyi-slot-actions">
+            <button type="button" class="wuyi-btn-add-slot" data-group="${addonKey}" title="多加一個蠟燭配件截圖空格">新增</button>
+            <button type="button" class="wuyi-btn-clear-slot" data-group="${addonKey}">清除</button>
+          </div>
+        </div>
+        <div class="wuyi-boxes-row" id="rowAddon_${gIdx}"></div>
+      </div>
+      <div class="wuyi-form-group" style="margin-top: -4px;">
+        <div class="wuyi-label-row">
+          <span class="wuyi-label wuyi-item-label" id="labelCake_${gIdx}">📝 蛋糕訂單內容：</span>
+          <button type="button" class="wuyi-btn-inline-copy btn-copy-item-direct" data-type="cake" data-index="${gIdx}">📋 複製訂單</button>
+        </div>
+        <textarea class="wuyi-textarea txt-order-item" data-type="cake" data-index="${gIdx}" rows="6" placeholder="填寫此蛋糕訂單內容..."></textarea>
+      </div>
+    `;
+
+    // 刪除按鈕
+    card.querySelector('.wuyi-btn-remove-group').addEventListener('click', () => {
+      card.remove();
+      delete state.images[cakeKey];
+      delete state.images[addonKey];
+      updateGroupNumbering();
+      onOrderInputChanged();
+      showToast('🗑️ 已刪除蛋糕組別');
+    });
+
+    // 複製按鈕
+    card.querySelector('.btn-copy-item-direct').addEventListener('click', () => {
+      const ta = card.querySelector('textarea');
+      const text = ta ? ta.value.trim() : '';
+      if (!text) return showToast('⚠️ 目前沒有訂單文字');
+      copyTextToClipboard(text);
+      showToast('📋 已複製訂單內容！');
+    });
+
+    // 輸入監聽
+    card.querySelector('textarea').addEventListener('input', onOrderInputChanged);
+
+    const container = (panel || root).querySelector('#wuyiCakeGroupsContainer');
+    if (container) {
+      container.appendChild(card);
+    }
+    renderGroupBoxes(cakeKey);
+    renderGroupBoxes(addonKey);
+    updateGroupNumbering();
+    showToast('➕ 已新增一組蛋糕！');
+  }
+
+  if (btnAddFlowerGroup) {
+    btnAddFlowerGroup.addEventListener('click', addFlowerGroup);
+  }
+  if (btnAddCakeGroup) {
+    btnAddCakeGroup.addEventListener('click', addCakeGroup);
+  }
 
   // 7. 快捷按鈕事件
 
@@ -1465,9 +1899,23 @@
   if (btnCopyCakeDirect) {
     btnCopyCakeDirect.addEventListener('click', () => {
       const text = getCakeOrderText();
-      if (!text) return showToast('⚠️ 目前沒有蛋糕文字');
+      if (!text) return showToast('⚠️ 目前沒有訂單文字');
       copyTextToClipboard(text);
-      showToast('📋 已複製蛋糕訂單內容！');
+      showToast('📋 已複製訂單內容！');
+    });
+  }
+
+  if (btnCopyOrderWithPricing) {
+    btnCopyOrderWithPricing.addEventListener('click', () => {
+      const cakeText = getCakeOrderText();
+      const pricingText = (txtPricing ? txtPricing.value : '').trim();
+      if (!cakeText && !pricingText) return showToast('⚠️ 目前沒有訂單內容與金額');
+      let combined = cakeText;
+      if (pricingText) {
+        combined = combined ? (combined + '\n\n' + pricingText) : pricingText;
+      }
+      copyTextToClipboard(combined);
+      showToast('📋 已複製訂單與金額明細！');
     });
   }
 
@@ -1481,28 +1929,53 @@
     });
   }
 
+  // 安全取得各類截圖陣列，防止 state.images 或內部陣列未定義時引發 TypeError
+  function getSafeImages() {
+    const imgs = state.images || {};
+    return {
+      flower: Array.isArray(imgs.flower) ? imgs.flower.filter(Boolean) : [],
+      cake: Array.isArray(imgs.cake) ? imgs.cake.filter(Boolean) : [],
+      addon: Array.isArray(imgs.addon) ? imgs.addon.filter(Boolean) : (imgs.addon ? [imgs.addon] : []),
+      primaryAddon: Array.isArray(imgs.addon) ? (imgs.addon.filter(Boolean)[0] || null) : (imgs.addon || null)
+    };
+  }
+
   // 複製備忘錄格式 (富文字 HTML：圖片加可編輯文字，格式完全等同「一鍵複製確認小卡」)
   btnCopyOrder.addEventListener('click', copyRichNotesFormat);
   async function copyRichNotesFormat() {
-    const flowerText = getFlowerOrderText();
-    const cakeText = getCakeOrderText();
-    const hasFlower = Boolean(flowerText && flowerText !== '無');
-    const hasCake = Boolean(cakeText && cakeText !== '無');
-
-    if (!hasFlower && !hasCake) {
+    const allItems = getAllOrderItems();
+    if (allItems.length === 0) {
       showToast('⚠️ 目前沒有訂單內容可複製');
       return;
     }
 
     showToast('⏳ 正在生成備忘錄格式...');
 
-    const flowerImgs = await Renderer.ensureDataUrls(state.images.flower.filter(Boolean));
-    const cakeImgs = await Renderer.ensureDataUrls(state.images.cake.filter(Boolean));
-    const addonImgs = await Renderer.ensureDataUrls(Array.isArray(state.images.addon) ? state.images.addon.filter(Boolean) : (state.images.addon ? [state.images.addon] : []));
+    const safeImgs = getSafeImages();
+    // 全平行轉換各組別 DataUrl 加速
+    const richItems = await Promise.all(allItems.map(async (it) => {
+      const imgs = await Renderer.ensureDataUrls(it.images || []);
+      const addons = await Renderer.ensureDataUrls(it.addonImages || []);
+      return {
+        type: it.type,
+        text: it.text,
+        images: imgs,
+        addonImages: addons
+      };
+    }));
 
+    const [flowerImgs, cakeImgs, addonImgs] = await Promise.all([
+      Renderer.ensureDataUrls(safeImgs.flower),
+      Renderer.ensureDataUrls(safeImgs.cake),
+      Renderer.ensureDataUrls(safeImgs.addon)
+    ]);
+
+    const pricingText = (txtPricing ? txtPricing.value : '').trim();
     const { html, plainText } = Renderer.buildRichNotesHtml({
-      flowerText,
-      cakeText,
+      items: richItems,
+      flowerText: getFlowerOrderText(),
+      cakeText: getCakeOrderText(),
+      pricingText,
       flowerImages: flowerImgs,
       cakeImages: cakeImgs,
       addonImages: addonImgs
@@ -1791,6 +2264,10 @@
       if (!textToCopy && inputDateTag && inputDateTag.value.trim()) {
         textToCopy = `取貨日期：${Ext.formatWuyiDate(inputDateTag.value.trim())}`;
       }
+      const pricingText = (txtPricing ? txtPricing.value : '').trim();
+      if (pricingText) {
+        textToCopy = textToCopy ? (textToCopy + '\n\n' + pricingText) : pricingText;
+      }
       if (!textToCopy) {
         showToast('⚠️ 目前沒有訂單或日期內容可新增');
         return;
@@ -1802,108 +2279,1249 @@
     });
   }
 
+  // 將時間格式化為 12 小時制 (如 15:00 -> 3點, 15:30 -> 3點半, 11:00 -> 11點, 保留現有 3點 / 3點半)
+  function format12HourTime(rawTime) {
+    if (!rawTime || typeof rawTime !== 'string') return '';
+    const s = rawTime.trim();
+    if (!s) return '';
+
+    // 1. 標準冒號格式：15:00, 15:30, 03:00, 3:30, 15：00
+    const mColon = s.match(/(?:(?:上午|下午|早上|中午|晚上)\s*)?(\d{1,2})[:：](\d{2})/);
+    if (mColon) {
+      let hh = parseInt(mColon[1], 10);
+      const mm = mColon[2];
+      if (hh > 12) hh -= 12;
+      if (hh === 0) hh = 12;
+      if (mm === '00') return `${hh}點`;
+      if (mm === '30') return `${hh}點半`;
+      return `${hh}點${mm}`;
+    }
+
+    // 2. 點/點半格式：3點, 15點, 3點半, 15點半, 下午3點, 3點30分
+    const mDian = s.match(/(?:(?:上午|下午|早上|中午|晚上)\s*)?(\d{1,2})\s*點(?:\s*(半|30(?:分)?|00(?:分)?|\d{1,2}(?:分)?))?/);
+    if (mDian) {
+      let hh = parseInt(mDian[1], 10);
+      const minPart = mDian[2] || '';
+      if (hh > 12) hh -= 12;
+      if (hh === 0) hh = 12;
+      if (!minPart || minPart.startsWith('00')) return `${hh}點`;
+      if (minPart === '半' || minPart.startsWith('30')) return `${hh}點半`;
+      return `${hh}點${minPart.replace(/分$/, '')}`;
+    }
+
+    // 3. 純數字格式："15" -> "3點", "3" -> "3點"
+    const mPure = s.match(/^(\d{1,2})$/);
+    if (mPure) {
+      let hh = parseInt(mPure[1], 10);
+      if (hh > 12) hh -= 12;
+      if (hh === 0) hh = 12;
+      return `${hh}點`;
+    }
+
+    return s;
+  }
+
+  // 小卡檔名格式：1108 取貨時間12小時制 Melody.png (例如：1108 3點 Melody.png 或 1108 3點半 Melody.png)
+  function buildCardFilename(dateTag, rawTime, lineName) {
+    const time12 = format12HourTime(rawTime);
+    const cleanDate = (dateTag || '').trim().replace(/[\/\\:*?"<>|]/g, '-');
+    const cleanTime = (time12 || '').trim().replace(/[\/\\:*?"<>|]/g, '');
+    const cleanName = (lineName || '客戶').trim().replace(/[\/\\:*?"<>|]/g, '_');
+
+    const parts = [cleanDate, cleanTime, cleanName].filter(Boolean);
+    return parts.join(' ') + '.png';
+  }
+
+  // 尋找 LINE 官方帳號聊天室右下角綠色「傳送」發送按鈕
+  function findLineSendButton() {
+    const isExcluded = (el) => el.closest('#wuyi-helper-root, #wuyi-order-helper-root');
+
+    // 優先尋找文字包含「傳送」或「Send」的按鈕 (精準避開右側倒三角下拉箭頭)
+    const buttons = Array.from(document.querySelectorAll('button, [role="button"], a, div[class*="btn"], div[class*="button"]')).filter(el => {
+      if (isExcluded(el)) return false;
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0 || rect.bottom <= 0) return false;
+      const txt = (el.innerText || el.textContent || '').trim();
+      return txt.includes('傳送') || txt.includes('Send') || /send|submit/i.test(el.className || '');
+    });
+
+    if (buttons.length > 0) {
+      buttons.sort((a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom);
+      // 優先尋找純文字剛好為「傳送」或開頭為「傳送」的按鈕核心
+      for (const btn of buttons) {
+        const txt = (btn.innerText || btn.textContent || '').trim();
+        if (txt === '傳送' || txt === 'Send' || txt.startsWith('傳送')) {
+          // 若內部有子 button，取最核心的按鈕
+          const childBtn = btn.querySelector('button, [role="button"]');
+          return childBtn || btn;
+        }
+      }
+      return buttons[0];
+    }
+
+    return null;
+  }
+
+  // 在主頁面環境 (Main World) 執行程式碼，以具備 Vue.js / Nuxt 內部實例與原生事件發送權限
+  function runInPageContext(codeString) {
+    try {
+      const script = document.createElement('script');
+      script.textContent = `(function() {
+        try {
+          ${codeString}
+        } catch(e) {
+          console.warn('runInPageContext error:', e);
+        }
+      })();`;
+      (document.head || document.documentElement).appendChild(script);
+      script.remove();
+    } catch (e) {
+      console.warn('Failed to inject script to page context:', e);
+    }
+  }
+
+  // 取得 LINE 官方帳號聊天室輸入框 (對話框)
+  function findLineChatInput() {
+    const isExcluded = (el) => el.closest('#wuyi-helper-root, #wuyi-order-helper-root');
+    const excludedIds = ['txtFlowerOrder', 'txtCakeOrder', 'txtPricing', 'wuyiDateTagInput', 'inputManualOldTag'];
+
+    // 優先序 0 (浮動標籤與覆蓋層特徵比對)：尋找頁面上含「Command + Enter : 傳送 / Enter : 換行」之節點或其相鄰輸入框
+    const phElements = Array.from(document.querySelectorAll('*')).filter(el => {
+      if (isExcluded(el) || excludedIds.includes(el.id)) return false;
+      const ph = (el.placeholder || el.getAttribute('placeholder') || el.getAttribute('data-placeholder') || el.getAttribute('aria-label') || el.innerText || el.textContent || '').trim().toLowerCase();
+      return (ph.includes('換行') && ph.includes('傳送')) || 
+             (ph.includes('enter') && (ph.includes('command') || ph.includes('ctrl') || ph.includes('換行')));
+    });
+    for (const pEl of phElements) {
+      if (pEl.tagName === 'TEXTAREA' || pEl.isContentEditable) return pEl;
+      let p = pEl.parentElement;
+      for (let d = 0; d < 5 && p && p !== document.body; d++) {
+        const ta = p.querySelector('textarea, [contenteditable="true"]');
+        if (ta && !isExcluded(ta) && !excludedIds.includes(ta.id)) return ta;
+        p = p.parentElement;
+      }
+    }
+
+    // 取得頁面上所有可能的文字輸入元件
+    const allInputs = Array.from(document.querySelectorAll('textarea, [contenteditable="true"], [role="textbox"], input[type="text"]')).filter(el => {
+      if (isExcluded(el) || excludedIds.includes(el.id)) return false;
+      // 嚴格排除記事本彈窗、側邊選單等
+      if (el.closest('[class*="note-modal"], [class*="NoteModal"], [role="dialog"]') && !el.placeholder?.includes('換行') && !el.placeholder?.includes('傳送')) {
+        return false;
+      }
+      return true;
+    });
+
+    // 優先序 1 (最高精準度)：特徵比對 placeholder 包含「換行」與「傳送」的對話框 (截圖特徵：Command + Enter : 傳送 / Enter : 換行)
+    const exactMatch = allInputs.find(el => {
+      const ph = (el.placeholder || el.getAttribute('placeholder') || el.getAttribute('data-placeholder') || el.getAttribute('aria-label') || '').toLowerCase();
+      return (ph.includes('換行') && ph.includes('傳送')) || 
+             (ph.includes('enter') && (ph.includes('command') || ph.includes('ctrl') || ph.includes('換行')));
+    });
+    if (exactMatch) return exactMatch;
+
+    // 優先序 2：placeholder 含有換行或訊息發送相關詞彙
+    const fuzzyMatch = allInputs.find(el => {
+      const ph = (el.placeholder || el.getAttribute('placeholder') || el.getAttribute('data-placeholder') || el.getAttribute('aria-label') || '').toLowerCase();
+      return /換行|傳送|command|enter|訊息|輸入|message/.test(ph);
+    });
+    if (fuzzyMatch) return fuzzyMatch;
+
+    // 優先序 3：從 input[type="file"] (迴紋針上傳按鈕) 向上遍歷尋找共同聊天容器內的 textarea
+    const fileInputs = Array.from(document.querySelectorAll('input[type="file"]')).filter(fi => !isExcluded(fi));
+    for (const fi of fileInputs) {
+      let parent = fi.parentElement;
+      for (let depth = 0; depth < 8 && parent && parent !== document.body; depth++) {
+        const textareasInParent = Array.from(parent.querySelectorAll('textarea, [contenteditable="true"]')).filter(el => !isExcluded(el) && !excludedIds.includes(el.id));
+        if (textareasInParent.length > 0) {
+          textareasInParent.sort((a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom);
+          return textareasInParent[0];
+        }
+        parent = parent.parentElement;
+      }
+    }
+
+    // 優先序 4：依畫面位置挑選中間聊天區域最靠近底部的可見 textarea
+    const visibleTextareas = allInputs.filter(el => {
+      if (el.tagName !== 'TEXTAREA' && !el.isContentEditable) return false;
+      const rect = el.getBoundingClientRect();
+      return rect.width > 120 && rect.height > 25 && rect.bottom > 100;
+    });
+    if (visibleTextareas.length > 0) {
+      visibleTextareas.sort((a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom);
+      return visibleTextareas[0];
+    }
+
+    // 優先序 5：檢查當前已 focus 的輸入框
+    const active = document.activeElement;
+    if (active && !isExcluded(active) && !excludedIds.includes(active.id)) {
+      if (active.tagName === 'TEXTAREA' || active.isContentEditable) {
+        return active;
+      }
+    }
+
+    return null;
+  }
+  const getLineChatInput = findLineChatInput; // 向後相容別名
+
+  // 直接將文字內容填入/貼入 LINE 聊天室輸入框 (對話框)
+  async function pasteTextToLineChatInput(text, autoSend = true) {
+    if (!text || !text.trim()) return { success: false, message: '⚠️ 訊息內容為空' };
+
+    // 1. 同時寫入系統剪貼簿 (多視窗相容，保證隨時可手動 Ctrl+V / Cmd+V 貼上備用)
+    const currentWin = (panel && panel.ownerDocument && panel.ownerDocument.defaultView) || (typeof window !== 'undefined' ? window : null);
+    try {
+      await copyTextToClipboard(text, currentWin);
+    } catch (_) {}
+
+    // 2. 注入頁面主環境 (Main World)，直接對接 Vue.js 實例與雙向綁定 (保證 100% 寫入 Vue model)
+    const escapedText = JSON.stringify(text);
+    runInPageContext(`
+      const textToInsert = ${escapedText};
+      const isExcluded = (el) => el.closest('#wuyi-helper-root, #wuyi-order-helper-root');
+      const allInputs = Array.from(document.querySelectorAll('textarea, [contenteditable="true"], [role="textbox"], input[type="text"]')).filter(el => !isExcluded(el));
+
+      let targetInput = allInputs.find(el => {
+        const ph = (el.placeholder || el.getAttribute('placeholder') || el.getAttribute('data-placeholder') || el.getAttribute('aria-label') || el.innerText || '').toLowerCase();
+        return (ph.includes('換行') && ph.includes('傳送')) || (ph.includes('enter') && (ph.includes('command') || ph.includes('ctrl') || ph.includes('換行')));
+      });
+
+      if (!targetInput) {
+        const fileInp = document.querySelector('input[type="file"]');
+        if (fileInp) {
+          let p = fileInp.parentElement;
+          for (let d = 0; d < 8 && p; d++) {
+            const ta = p.querySelector('textarea, [contenteditable="true"]');
+            if (ta && !isExcluded(ta)) { targetInput = ta; break; }
+            p = p.parentElement;
+          }
+        }
+      }
+
+      if (!targetInput) {
+        targetInput = allInputs.find(el => el.tagName === 'TEXTAREA' && el.getBoundingClientRect().width > 120);
+      }
+
+      if (targetInput) {
+        targetInput.focus();
+        try { targetInput.composing = false; } catch(_) {}
+
+        const proto = Object.getPrototypeOf(targetInput);
+        const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set ||
+                       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set ||
+                       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        if (setter) {
+          setter.call(targetInput, textToInsert);
+        } else {
+          targetInput.value = textToInsert;
+        }
+
+        targetInput.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        targetInput.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+
+        // 綁定至 Vue 組件樹
+        let cur = targetInput;
+        for (let d = 0; d < 6 && cur; d++) {
+          if (cur.__vue__) {
+            const vm = cur.__vue__;
+            ['text', 'value', 'message', 'inputText', 'chatMessage'].forEach(k => {
+              if (k in vm) vm[k] = textToInsert;
+            });
+            if (typeof vm.$emit === 'function') {
+              vm.$emit('input', textToInsert);
+              vm.$emit('change', textToInsert);
+            }
+          }
+          cur = cur.parentElement;
+        }
+
+        ${autoSend ? `
+          setTimeout(() => {
+            const allBtns = Array.from(document.querySelectorAll('button, [role="button"], a, div[class*="btn"]')).filter(b => {
+              if (isExcluded(b)) return false;
+              const t = (b.innerText || b.textContent || '').trim();
+              return t.includes('傳送') || t.includes('Send');
+            });
+            if (allBtns.length > 0) {
+              allBtns.sort((a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom);
+              const btn = allBtns[0].querySelector('button, [role="button"]') || allBtns[0];
+              btn.disabled = false;
+              btn.classList.remove('disabled');
+              btn.click();
+            }
+          }, 150);
+        ` : ''}
+      }
+    `);
+
+    // 3. 尋找 LINE 對話框 (Content Script 端同步雙保險)
+    const chatInput = findLineChatInput();
+    if (!chatInput) {
+      return { success: false, message: '📋 已複製訊息至剪貼簿！可在 LINE 對話框按 Ctrl+V 貼上' };
+    }
+
+    try {
+      try { chatInput.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+      chatInput.focus();
+      try { chatInput.click(); } catch (_) {}
+      try { chatInput.composing = false; } catch (_) {}
+
+      let pasted = false;
+
+      // 手法 A (最穩定原生貼上)：利用 Chrome 擴充功能 clipboardRead 權限執行原生 paste
+      try {
+        chatInput.focus();
+        if (typeof chatInput.select === 'function') chatInput.select();
+        pasted = document.execCommand('paste');
+        if (pasted && chatInput.value && chatInput.value.length > 0) {
+          pasted = true;
+        }
+      } catch (ePaste) {
+        console.warn('document.execCommand paste fallback:', ePaste);
+      }
+
+      // 手法 B：使用 document.execCommand('insertText', false, text)
+      if (!pasted || !chatInput.value || !chatInput.value.includes(text.slice(0, 5))) {
+        try {
+          chatInput.focus();
+          document.execCommand('selectAll', false, null);
+          const insertOk = document.execCommand('insertText', false, text);
+          if (insertOk && chatInput.value && chatInput.value.includes(text.slice(0, 5))) {
+            pasted = true;
+          }
+        } catch (_) {}
+      }
+
+      // 手法 C：透過 DataTransfer 發送合成 ClipboardEvent('paste')
+      if (!pasted || !chatInput.value || !chatInput.value.includes(text.slice(0, 5))) {
+        try {
+          const dt = new DataTransfer();
+          dt.setData('text/plain', text);
+          const pasteEvt = new ClipboardEvent('paste', {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            clipboardData: dt
+          });
+          chatInput.dispatchEvent(pasteEvt);
+          if (chatInput.parentElement) {
+            chatInput.parentElement.dispatchEvent(pasteEvt);
+          }
+          document.dispatchEvent(pasteEvt);
+        } catch (_) {}
+      }
+
+      // 手法 D：原生 prototype setter 強制賦值
+      if (!chatInput.value || !chatInput.value.includes(text.slice(0, 5))) {
+        try {
+          const proto = Object.getPrototypeOf(chatInput);
+          const nativeSetter = Object.getOwnPropertyDescriptor(proto, 'value')?.set ||
+                               Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set ||
+                               Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+          if (nativeSetter) {
+            nativeSetter.call(chatInput, text);
+          } else {
+            chatInput.value = text;
+          }
+          chatInput._value = text;
+          chatInput.defaultValue = text;
+        } catch (_) {}
+      }
+
+      // contenteditable 支援
+      if (chatInput.isContentEditable) {
+        try {
+          chatInput.innerText = text;
+          chatInput.innerHTML = text.replace(/\n/g, '<br>');
+        } catch (_) {}
+      }
+
+      // 觸發全套 Vue.js / DOM 反應式事件通知
+      try {
+        chatInput.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, cancelable: true, data: text }));
+      } catch (_) {}
+
+      try {
+        chatInput.dispatchEvent(new InputEvent('beforeinput', {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          inputType: 'insertFromPaste',
+          data: text
+        }));
+      } catch (_) {}
+
+      try {
+        chatInput.dispatchEvent(new InputEvent('input', {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          inputType: 'insertFromPaste',
+          data: text
+        }));
+      } catch (_) {}
+
+      chatInput.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      chatInput.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+
+      // 4. 將游標置於輸入框文字結尾
+      try {
+        chatInput.focus();
+        if (typeof chatInput.setSelectionRange === 'function' && chatInput.value) {
+          chatInput.setSelectionRange(chatInput.value.length, chatInput.value.length);
+        }
+      } catch (_) {}
+
+      // 5. 若啟用 autoSend 且對話框確實有文字：嘗試觸發發送
+      let sent = false;
+      const hasContent = (chatInput.value && chatInput.value.length > 0) ||
+                         (chatInput.textContent && chatInput.textContent.trim().length > 0);
+
+      if (autoSend && hasContent) {
+        // 短暫等待 200ms 讓 Vue.js 狀態響應完成
+        await new Promise(r => setTimeout(r, 200));
+
+        // 發送 Command+Enter / Ctrl+Enter 快捷鍵 (截圖特徵提示：Command + Enter : 傳送)
+        chatInput.focus();
+        const isMac = (navigator.platform || '').toUpperCase().includes('MAC');
+        const keyConfigs = [
+          { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, metaKey: isMac, ctrlKey: !isMac, bubbles: true, cancelable: true },
+          { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, metaKey: true, bubbles: true, cancelable: true },
+          { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, ctrlKey: true, bubbles: true, cancelable: true }
+        ];
+        for (const cfg of keyConfigs) {
+          try {
+            chatInput.dispatchEvent(new KeyboardEvent('keydown', cfg));
+            chatInput.dispatchEvent(new KeyboardEvent('keypress', cfg));
+            chatInput.dispatchEvent(new KeyboardEvent('keyup', cfg));
+          } catch (_) {}
+        }
+
+        // 尋找「傳送」按鈕並點擊
+        const sendBtn = findLineSendButton();
+        if (sendBtn) {
+          try {
+            sendBtn.disabled = false;
+            sendBtn.classList.remove('disabled');
+            sendBtn.click();
+            sent = true;
+          } catch (clickErr) {
+            console.warn('sendBtn click failed:', clickErr);
+          }
+        }
+
+        // 防呆防清空保護：若對話框文字被意外清空且未成功送出，立即還原文字保證對話框有內容
+        await new Promise(r => setTimeout(r, 100));
+        if (!chatInput.value) {
+          chatInput.focus();
+          try {
+            document.execCommand('insertText', false, text);
+          } catch (_) {
+            chatInput.value = text;
+            chatInput.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+          }
+        }
+      }
+
+      chatInput.focus();
+      return {
+        success: true,
+        sent: sent,
+        message: sent ? '🚀 已直接貼入對話框並送出！' : '✨ 已直接貼入對話框！(亦已複製至剪貼簿)'
+      };
+    } catch (err) {
+      console.warn('pasteTextToLineChatInput error:', err);
+      return { success: false, message: '📋 已複製訊息至剪貼簿！可在 LINE 對話框按 Ctrl+V 貼上' };
+    }
+  }
+
   // 記錄最後一次成功同步的訂單 Key，杜絕連點或重複點擊小卡重複寫入試算表
   let lastSyncedOrderKey = null;
 
-  // 一鍵產生並複製「預約取貨確認單」圖檔 (寫入剪貼簿)，規格完全依據附圖1、2、3格式
-  btnCopyCard.addEventListener('click', copyCardImage);
-  async function copyCardImage() {
-    showToast('🎨 正在生成預約取貨確認單...');
+  async function pasteBlobToLineChat(blob, filename) {
+    const chatInput = findLineChatInput();
+    let pastedIntoChat = false;
     try {
+      if (blob) {
+        const file = new File([blob], filename || '梧藝取貨確認小卡.png', { type: 'image/png', lastModified: Date.now() });
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(file);
+
+        if (chatInput) {
+          chatInput.focus();
+
+          // 手法 A: 使用 document.execCommand('paste') (搭配 manifest 的 clipboardRead 權限原生貼上)
+          try {
+            if (document.execCommand('paste')) {
+              pastedIntoChat = true;
+            }
+          } catch (_) {}
+
+          // 手法 B: 發送合成 ClipboardEvent('paste')
+          const pasteEvent = new ClipboardEvent('paste', {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            clipboardData: dataTransfer
+          });
+          chatInput.dispatchEvent(pasteEvent);
+          if (chatInput.parentElement) {
+            chatInput.parentElement.dispatchEvent(pasteEvent);
+          }
+          document.dispatchEvent(pasteEvent);
+          pastedIntoChat = true;
+
+          // 手法 C: 拖放模擬 DragEvent('drop')
+          try {
+            const dropEvent = new DragEvent('drop', {
+              bubbles: true,
+              cancelable: true,
+              composed: true,
+              dataTransfer: dataTransfer
+            });
+            chatInput.dispatchEvent(dropEvent);
+          } catch (_) {}
+        }
+
+        // 手法 D: 注入到頁面上的圖片上傳 file input
+        const fileInputs = Array.from(document.querySelectorAll('input[type="file"]'))
+          .filter(el => !el.closest('#wuyi-helper-root, #wuyi-order-helper-root'));
+        if (fileInputs.length > 0) {
+          fileInputs.forEach(fi => {
+            try {
+              fi.files = dataTransfer.files;
+              fi.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+              fi.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+              pastedIntoChat = true;
+            } catch (_) {}
+          });
+        }
+      }
+    } catch (pasteErr) {
+      console.warn('Direct paste to chatInput failed:', pasteErr);
+    }
+    return pastedIntoChat;
+  }
+
+  // 將小卡畫布直接貼入 LINE 對話框輔助函式
+  async function pasteCanvasToLineChat(canvas, filename) {
+    try {
+      const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
+      return await pasteBlobToLineChat(blob, filename);
+    } catch (pasteErr) {
+      console.warn('Direct paste to chatInput failed:', pasteErr);
+      return false;
+    }
+  }
+
+  // 一鍵產生「預約取貨確認小卡」圖檔並直接貼入 LINE 對話框 (同時同步至 Google 試算表「⏳待複查」與 Google Drive)
+  if (btnCopyCard) {
+    btnCopyCard.addEventListener('click', copyCardImageAndPaste);
+  }
+  async function copyCardImageAndPaste() {
+    try {
+      const rawCustName = (state.orderState.customer.name || '').trim();
+      const rawLineName = (state.orderState.customer.lineName || '').trim();
+      const hasRescheduleKeyword = /改期/.test(rawCustName) || /改期/.test(rawLineName);
+
+      let isReschedule = false;
+      let oldDateTagToDelete = '';
+      let rescheduleDecision = null;
+      const cleanCustomerName = rawCustName.replace(/[\s(（]*改期[)）]*/g, '').trim() || '客戶';
+      const cleanLineName = rawLineName.replace(/[\s(（]*改期[)）]*/g, '').trim() || cleanCustomerName;
+
+      const dateTag = (inputDateTag ? inputDateTag.value.trim() : '') || state.orderState.pickup.dateTag || (state.orderState.pickup.date || '').replace(/[\/\.]/g, '-');
+      const pickupTime = state.orderState.pickup.time || '';
+      const settings = await getSettings();
+      const webhookUrl = settings.googleSheetsWebhookUrl;
+
+      // 若顧客名稱含有「改期」，跳出視窗詢問是否改期與刪除舊單
+      if (hasRescheduleKeyword) {
+        rescheduleDecision = await promptRescheduleModal({
+          rawCustName,
+          rawLineName,
+          cleanCustomerName,
+          cleanLineName,
+          newDateTag: dateTag,
+          customerPhone: state.orderState.customer.phone || '',
+          webhookUrl
+        });
+
+        if (rescheduleDecision.canceled) {
+          showToast('已取消操作');
+          return;
+        }
+
+        if (rescheduleDecision.isReschedule) {
+          isReschedule = true;
+          oldDateTagToDelete = rescheduleDecision.oldDateTagToDelete || '';
+          const isManualDelete = Boolean(rescheduleDecision.manualDelete);
+          state.orderState.customer.name = cleanCustomerName;
+          state.orderState.customer.lineName = cleanLineName;
+
+          if (!isManualDelete && oldDateTagToDelete && typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage && webhookUrl) {
+            showToast(`🗑️ 正在刪除舊訂單【${oldDateTagToDelete} ${cleanCustomerName}】...`);
+            try {
+              await Promise.race([
+                new Promise(resDel => {
+                  chrome.runtime.sendMessage({
+                    action: 'callGoogleWebhook',
+                    url: webhookUrl,
+                    payload: {
+                      action: 'deleteOldOrder',
+                      oldDateTag: oldDateTagToDelete,
+                      customerName: cleanCustomerName,
+                      lineName: cleanLineName,
+                      customerPhone: state.orderState.customer.phone || ''
+                    }
+                  }, resDel);
+                }),
+                new Promise(r => setTimeout(r, 6000))
+              ]);
+            } catch (delErr) {
+              console.warn('Delete old order error:', delErr);
+            }
+          }
+        }
+      }
+
+      showToast('🎨 正在生成取貨確認單並貼入對話框...');
+      if (!Renderer || typeof Renderer.renderCard !== 'function') {
+        throw new Error('小卡渲染引擎尚未就緒');
+      }
+      const safeImgs = getSafeImages();
+      const allItems = getAllOrderItems();
       const canvas = await Renderer.renderCard(state.orderState, {
+        items: allItems,
         flowerText: getFlowerOrderText(),
         cakeText: getCakeOrderText(),
-        flowerImages: state.images.flower.filter(Boolean),
-        cakeImages: state.images.cake.filter(Boolean),
-        addonImages: Array.isArray(state.images.addon) ? state.images.addon.filter(Boolean) : (state.images.addon ? [state.images.addon] : []),
-        addonImage: Array.isArray(state.images.addon) ? (state.images.addon.filter(Boolean)[0] || null) : state.images.addon
+        flowerImages: safeImgs.flower,
+        cakeImages: safeImgs.cake,
+        addonImages: safeImgs.addon,
+        addonImage: safeImgs.primaryAddon
       });
 
+      const lineName = (state.orderState.customer.lineName || state.orderState.customer.name || '客戶').trim().replace(/[\/\\:*?"<>|]/g, '_');
+      const filename = buildCardFilename(dateTag, pickupTime, lineName);
+
+      // 1. 寫入系統剪貼簿 (讓使用者隨時可手動 Ctrl+V 貼上)
       let copiedToClipboard = false;
       const currentWin = (panel && panel.ownerDocument && panel.ownerDocument.defaultView) || (typeof window !== 'undefined' ? window : null);
       try {
         await Renderer.copyCardToClipboard(canvas, currentWin);
         copiedToClipboard = true;
       } catch (clipErr) {
-        console.warn('Image copy to clipboard failed, downloading card image instead:', clipErr);
-        const name = (state.orderState.customer && state.orderState.customer.name) || '客戶';
-        const date = (state.orderState.pickup.date || '').replace(/[\/\.]/g, '-');
-        const filename = `梧藝取貨單_${name}_${date}.png`;
-        const dataUrl = canvas.toDataURL('image/png');
-        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
-          chrome.runtime.sendMessage({
-            action: 'downloadCardWithSaveAs',
-            dataUrl: dataUrl,
-            filename: filename
-          });
-        } else {
-          Renderer.downloadCard(canvas, filename);
-        }
-        showToast('💾 因瀏覽器焦點限制，已為您自動下載確認單圖檔！');
+        console.warn('System clipboard write failed:', clipErr);
       }
 
-      // 自動同步至 Google 試算表（含防重複記錄機制）
-      const syncRes = await autoSyncToGoogleSheets();
-      if (syncRes && !syncRes.skipped && syncRes.success) {
-        showToast('✨ 預約取貨確認單已處理！(訂單已自動同步至試算表)');
-      } else if (syncRes && syncRes.error) {
-        showToast('✨ 預約取貨確認單已處理！(試算表提醒：' + syncRes.error + ')');
+      // 2. 多層次觸發圖片貼入對話框給客人確認
+      const pastedIntoChat = await pasteCanvasToLineChat(canvas, filename);
+      state.isModifiedSinceLoad = false;
+      state.currentReviewStatus = '⏳ 待複查';
+
+      // 【防空白單】若尚未填寫取貨日期，只將小卡貼入 LINE 給客人預覽，暫不寫入試算表與雲端以免產生殘缺廢單
+      if (!dateTag && !(state.orderState.pickup && state.orderState.pickup.date)) {
+        if (pastedIntoChat) {
+          showToast('🖼️ 小卡已貼入對話框！因尚未填寫【取貨日期】，暫不寫入試算表以免產生空白單');
+        } else if (copiedToClipboard) {
+          showToast('✨ 小卡已複製！因尚未填寫【取貨日期】，暫不寫入試算表');
+        }
+        return;
+      }
+
+      if (pastedIntoChat) {
+        showToast('🖼️ 取貨確認小卡已直接貼入對話框！(正在同步至試算表與雲端...)');
       } else if (copiedToClipboard) {
-        showToast('✨ 預約取貨確認單已複製！可在 LINE 直接貼上 (Ctrl+V)');
+        showToast('✨ 取貨確認單已複製！可在對話框按 Ctrl+V 貼上 (正在同步至試算表...)');
+      } else {
+        Renderer.downloadCard(canvas, filename);
+        showToast('💾 已為您下載確認單圖檔備份！');
+      }
+
+      // 【防漏刪】忘記打「改期」自動偵測：若名字沒寫「改期」，背景自動檢查該客人是否在其他日期已有預約
+      if (!hasRescheduleKeyword && webhookUrl && cleanCustomerName && cleanCustomerName !== '客戶' && typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+        try {
+          const checkRes = await Promise.race([
+            new Promise(r => {
+              chrome.runtime.sendMessage({
+                action: 'callGoogleWebhook',
+                url: webhookUrl,
+                payload: {
+                  action: 'queryCustomerOldOrders',
+                  customerName: cleanCustomerName,
+                  lineName: cleanLineName,
+                  customerPhone: state.orderState.customer.phone || ''
+                }
+              }, r);
+            }),
+            new Promise(r => setTimeout(() => r(null), 3500))
+          ]);
+          const existingOrders = (checkRes && checkRes.data && Array.isArray(checkRes.data.orders)) ? checkRes.data.orders : [];
+          const otherDateOrders = existingOrders.filter(o => o.dateTag && o.dateTag !== dateTag);
+          if (otherDateOrders.length > 0) {
+            rescheduleDecision = await promptRescheduleModal({
+              rawCustName,
+              rawLineName,
+              cleanCustomerName,
+              cleanLineName,
+              newDateTag: dateTag,
+              customerPhone: state.orderState.customer.phone || '',
+              webhookUrl,
+              preloadedOrders: otherDateOrders,
+              autoDetectedCrossDate: true
+            });
+            if (rescheduleDecision && rescheduleDecision.isReschedule) {
+              isReschedule = true;
+              oldDateTagToDelete = rescheduleDecision.oldDateTagToDelete || '';
+              const isManualDelete = Boolean(rescheduleDecision.manualDelete);
+              if (!isManualDelete && oldDateTagToDelete) {
+                showToast(`🗑️ 正在刪除舊訂單【${oldDateTagToDelete} ${cleanCustomerName}】...`);
+                try {
+                  await Promise.race([
+                    new Promise(resDel => {
+                      chrome.runtime.sendMessage({
+                        action: 'callGoogleWebhook',
+                        url: webhookUrl,
+                        payload: {
+                          action: 'deleteOldOrder',
+                          oldDateTag: oldDateTagToDelete,
+                          customerName: cleanCustomerName,
+                          lineName: cleanLineName,
+                          customerPhone: state.orderState.customer.phone || ''
+                        }
+                      }, resDel);
+                    }),
+                    new Promise(r => setTimeout(r, 6000))
+                  ]);
+                } catch (_) {}
+              }
+            }
+          }
+        } catch (autoCheckErr) {
+          console.warn('Auto cross-date reschedule check warning:', autoCheckErr);
+        }
+      }
+
+      // 3. 背景自動同步至 Google 試算表與上傳雲端小卡至 Google Drive
+      const uploadCacheKey = `wuyi_uploaded_${filename}`;
+      const storedCache = await new Promise(r => {
+        if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+          chrome.storage.local.get([uploadCacheKey], r);
+        } else {
+          r({});
+        }
+      });
+      const clientAlreadyUploaded = Boolean(storedCache && storedCache[uploadCacheKey]);
+
+      const oldTagForSync = (isReschedule && !(rescheduleDecision && rescheduleDecision.manualDelete)) ? oldDateTagToDelete : null;
+      const syncPromise = autoSyncToGoogleSheets(true, oldTagForSync, '⏳ 待複查');
+
+      if (!webhookUrl) {
+        await syncPromise;
+        showToast('⚠️ 請至「設定」填寫 Apps Script 網址以啟用 Google Drive 上傳與試算表同步！');
+        return;
+      }
+
+      // 【防洗圖】檢查小幫手目前是否有放任何截圖；若無截圖，通知雲端保留原有的含圖小卡不覆蓋！
+      const hasAnyUploadedImages = allItems.some(it => (it.images && it.images.length > 0) || (it.addonImages && it.addonImages.length > 0)) ||
+                                   safeImgs.flower.length > 0 || safeImgs.cake.length > 0 || safeImgs.addon.length > 0;
+
+      if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+        let dataUrl = canvas.toDataURL('image/png');
+        try {
+          if (canvas.width > 900 && typeof document !== 'undefined') {
+            const scale = 900 / canvas.width;
+            const uploadCanvas = document.createElement('canvas');
+            uploadCanvas.width = 900;
+            uploadCanvas.height = Math.max(1, Math.round(canvas.height * scale));
+            const uctx = uploadCanvas.getContext('2d');
+            if (uctx) {
+              uctx.drawImage(canvas, 0, 0, uploadCanvas.width, uploadCanvas.height);
+              dataUrl = uploadCanvas.toDataURL('image/png');
+            }
+          }
+        } catch (_) {}
+        chrome.runtime.sendMessage({
+          action: 'uploadToGoogleDrive',
+          url: webhookUrl,
+          payload: {
+            action: 'uploadCardToDrive',
+            folderId: '1aFAvK33ML41x0JgHlCF6WcA6006Emq4J',
+            filename: filename,
+            pickupDate: state.orderState.pickup.date || dateTag,
+            dateTag: dateTag,
+            deleteOldDateTag: (isReschedule && !(rescheduleDecision && rescheduleDecision.manualDelete)) ? oldDateTagToDelete : null,
+            oldDateTag: (isReschedule && !(rescheduleDecision && rescheduleDecision.manualDelete)) ? oldDateTagToDelete : null,
+            lineName: lineName,
+            preserveExistingIfNoPhoto: !hasAnyUploadedImages,
+            base64Image: dataUrl
+          }
+        }, async (res) => {
+          const runtimeErr = (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.lastError)
+            ? (chrome.runtime.lastError.message || '背景連線中斷，請再試一次')
+            : null;
+          const syncRes = await syncPromise;
+          const sheetErr = (syncRes && syncRes.error) ? syncRes.error : null;
+          const isSheetDuplicate = Boolean(syncRes && syncRes.data && syncRes.data.action === 'updated');
+
+          if (!runtimeErr && res && res.success && res.data && res.data.fileId) {
+            const isDriveDuplicate = Boolean(res.data.isDuplicate) || clientAlreadyUploaded;
+            if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+              chrome.storage.local.set({ [uploadCacheKey]: Date.now() });
+            }
+
+            const dupNotices = [];
+            if (isDriveDuplicate && !res.data.preservedExistingImage) {
+              dupNotices.push(`📁 Google 雲端硬碟：已有同名/同日小卡【${filename}】（已覆蓋更新）`);
+            }
+            if (isSheetDuplicate) {
+              const sheetInfo = (syncRes.data && syncRes.data.sheet) ? `「${syncRes.data.sheet}」第 ${syncRes.data.row || ''} 列` : '試算表';
+              dupNotices.push(`📊 Google 試算表：已有重複訂單紀錄（已覆蓋更新 ${sheetInfo}）`);
+            }
+
+            if (isReschedule && oldDateTagToDelete) {
+              const successMsg = `改期成功 『${oldDateTagToDelete} ${cleanCustomerName}』改成『${dateTag} ${cleanCustomerName}』`;
+              showToast(`🎉 ${successMsg}`);
+              const extraNote = (rescheduleDecision && rescheduleDecision.manualDelete)
+                ? `\n\n📌 舊訂單（${oldDateTagToDelete}）已為您保留，可依需求至試算表或雲端資料夾手動刪除/劃掉。`
+                : `\n\n💡 若雲端舊單未完全自動清除，可至 Google 試算表或雲端資料夾手動確認。`;
+              const sheetWarn = sheetErr ? `\n\n⚠️ 試算表同步異常：${sheetErr}` : '';
+              const dupText = dupNotices.length > 0 ? `\n\n⚠️ 重複提醒：\n${dupNotices.join('\n')}` : '';
+              alert(successMsg + extraNote + sheetWarn + dupText);
+            } else {
+              if (sheetErr) {
+                showToast(`⚠️ 雲端小卡已上傳，但試算表同步失敗：${sheetErr}`);
+              } else if (res.data.preservedExistingImage) {
+                showToast('🖼️ 小卡已貼入對話框！已同步至試算表，並自動保留雲端原有的含圖小卡(防洗圖保護)');
+              } else if (isDriveDuplicate || isSheetDuplicate) {
+                showToast('⚠️ 偵測到重複資料，已覆蓋更新！');
+              } else {
+                showToast('🖼️ 小卡已貼入對話框！並已同步至 Google 試算表與 Google Drive 雲端');
+              }
+              if (dupNotices.length > 0) {
+                alert(`⚠️ 重複提醒：\n\n${dupNotices.join('\n')}\n\n請確認是否為同一筆訂單或重複下單！`);
+              }
+            }
+          } else {
+            const errMsg = runtimeErr || (res && res.error) || '雲端上傳異常';
+            if (isReschedule && oldDateTagToDelete) {
+              const successMsg = `改期成功 『${oldDateTagToDelete} ${cleanCustomerName}』改成『${dateTag} ${cleanCustomerName}』`;
+              showToast(`🎉 ${successMsg} (新小卡已複製)`);
+              const syncStatusText = sheetErr ? `試算表同步回報異常（${sheetErr}）` : '試算表已同步';
+              alert(successMsg + `\n\n💡 新取貨小卡已複製至剪貼簿，${syncStatusText}！雲端圖檔回報：${errMsg}`);
+            } else {
+              if (sheetErr) {
+                showToast(`❌ 雲端連線異常（試算表：${sheetErr}｜雲端小卡：${errMsg}），請稍後重試`);
+              } else {
+                showToast(`⚠️ 試算表已同步，但雲端圖檔回報：${errMsg}`);
+              }
+              if (isSheetDuplicate) {
+                const sheetInfo = (syncRes.data && syncRes.data.sheet) ? `「${syncRes.data.sheet}」第 ${syncRes.data.row || ''} 列` : '試算表';
+                alert(`⚠️ 重複提醒：\n\n📊 Google 試算表：已有重複訂單紀錄（已覆蓋更新 ${sheetInfo}）\n\n請確認是否為同一筆訂單！`);
+              }
+            }
+          }
+        });
+      } else {
+        const syncRes = await syncPromise;
+        const isSheetDuplicate = Boolean(syncRes && syncRes.data && syncRes.data.action === 'updated');
+        if (isReschedule && oldDateTagToDelete) {
+          const successMsg = `改期成功 『${oldDateTagToDelete} ${cleanCustomerName}』改成『${dateTag} ${cleanCustomerName}』`;
+          showToast(`🎉 ${successMsg}`);
+          alert(successMsg);
+        } else if (isSheetDuplicate) {
+          const sheetInfo = (syncRes.data && syncRes.data.sheet) ? `「${syncRes.data.sheet}」第 ${syncRes.data.row || ''} 列` : '試算表';
+          alert(`⚠️ 重複提醒：\n\n📊 Google 試算表：已有重複訂單紀錄（已覆蓋更新 ${sheetInfo}）`);
+        }
       }
     } catch (err) {
       console.error(err);
-      showToast('❌ 複製確認單失敗：' + err.message);
+      showToast('❌ 處理失敗：' + err.message);
     }
   }
 
-  // 下載小卡圖檔 (儲存為 PNG)
-  if (btnDownloadCard) {
-    btnDownloadCard.addEventListener('click', async () => {
-      try {
-        showToast('🎨 正在生成小卡...');
-        const canvas = await Renderer.renderCard(state.orderState, {
-          flowerText: getFlowerOrderText(),
-          cakeText: getCakeOrderText(),
-          flowerImages: state.images.flower.filter(Boolean),
-          cakeImages: state.images.cake.filter(Boolean),
-          addonImages: Array.isArray(state.images.addon) ? state.images.addon.filter(Boolean) : (state.images.addon ? [state.images.addon] : []),
-          addonImage: Array.isArray(state.images.addon) ? (state.images.addon.filter(Boolean)[0] || null) : state.images.addon
-        });
-        const name = (state.orderState.customer && state.orderState.customer.name) || '客戶';
-        const date = (state.orderState.pickup.date || '').replace(/[\/\.]/g, '-');
-        const filename = `梧藝取貨單_${name}_${date}.png`;
-        const dataUrl = canvas.toDataURL('image/png');
+  // 記錄最近一次成功上傳至 Google Drive 的資訊，供行事曆欄位選擇視窗使用
+  let currentDriveUpload = null;
 
-        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
-          chrome.runtime.sendMessage({
-            action: 'downloadCardWithSaveAs',
-            dataUrl: dataUrl,
-            filename: filename
-          }, (res) => {
-            if (res && res.success) {
-              showToast('💾 已開啟下載路徑選擇！');
-            } else {
-              Renderer.downloadCard(canvas, filename);
-              showToast('💾 已下載小卡圖檔！');
-            }
-          });
-        } else {
-          Renderer.downloadCard(canvas, filename);
-          showToast('💾 已下載小卡圖檔！');
-        }
-      } catch (e) {
-        showToast('❌ 下載失敗：' + e.message);
+  function formatGCalDates(rawDate, rawTime) {
+    const now = new Date();
+    let y = now.getFullYear();
+    let m = now.getMonth() + 1;
+    let d = now.getDate();
+
+    const mFull = String(rawDate || '').match(/(\d{4})[-\/\.](\d{1,2})[-\/\.](\d{1,2})/);
+    const m4 = String(rawDate || '').match(/^(\d{2})(\d{2})$/);
+    const mMD = String(rawDate || '').match(/(\d{1,2})[-\/\.](\d{1,2})/);
+
+    if (mFull) {
+      y = parseInt(mFull[1], 10);
+      m = parseInt(mFull[2], 10);
+      d = parseInt(mFull[3], 10);
+    } else if (m4) {
+      m = parseInt(m4[1], 10);
+      d = parseInt(m4[2], 10);
+    } else if (mMD) {
+      m = parseInt(mMD[1], 10);
+      d = parseInt(mMD[2], 10);
+    }
+
+    const yStr = String(y);
+    const mStr = String(m).padStart(2, '0');
+    const dStr = String(d).padStart(2, '0');
+
+    const timeMatch = String(rawTime || '').match(/(\d{1,2})[:：](\d{2})/);
+    if (timeMatch) {
+      let hh = parseInt(timeMatch[1], 10);
+      let mm = parseInt(timeMatch[2], 10);
+      const startStr = yStr + mStr + dStr + 'T' + String(hh).padStart(2, '0') + String(mm).padStart(2, '0') + '00';
+      let endHh = hh;
+      let endMm = mm + 30;
+      if (endMm >= 60) {
+        endHh = (endHh + 1) % 24;
+        endMm -= 60;
       }
+      const endStr = yStr + mStr + dStr + 'T' + String(endHh).padStart(2, '0') + String(endMm).padStart(2, '0') + '00';
+      return startStr + '/' + endStr;
+    }
+
+    return yStr + mStr + dStr + '/' + yStr + mStr + dStr;
+  }
+
+  async function copyHtmlAndText(htmlContent, plainContent) {
+    const currentWin = (panel && panel.ownerDocument && panel.ownerDocument.defaultView) || (typeof window !== 'undefined' ? window : null);
+    if (currentWin && currentWin.focus) {
+      try { currentWin.focus(); } catch (_) {}
+    }
+
+    let copied = false;
+    const nav = (currentWin && currentWin.navigator) || (typeof navigator !== 'undefined' ? navigator : null);
+    if (nav && nav.clipboard && nav.clipboard.write) {
+      try {
+        const htmlBlob = new Blob([htmlContent], { type: 'text/html' });
+        const textBlob = new Blob([plainContent], { type: 'text/plain' });
+        await nav.clipboard.write([
+          new ClipboardItem({
+            'text/html': htmlBlob,
+            'text/plain': textBlob
+          })
+        ]);
+        copied = true;
+      } catch (clipErr) {
+        console.warn('ClipboardItem write failed:', clipErr);
+      }
+    }
+
+    if (!copied) {
+      try {
+        const onCopy = (e) => {
+          e.clipboardData.setData('text/html', htmlContent);
+          e.clipboardData.setData('text/plain', plainContent);
+          e.preventDefault();
+        };
+        document.addEventListener('copy', onCopy, { once: true });
+        if (document.execCommand('copy')) {
+          copied = true;
+        }
+      } catch (_) {}
+    }
+
+    if (!copied) {
+      await copyTextToClipboard(plainContent);
+    }
+    return copied;
+  }
+
+  // 輔助函式：改期確認與舊單選擇彈窗 (支援「改期」關鍵字觸發，以及【防漏刪】自動偵測跨日既有預約觸發)
+  async function promptRescheduleModal({ rawCustName, rawLineName, cleanCustomerName, cleanLineName, newDateTag, customerPhone, webhookUrl, preloadedOrders, autoDetectedCrossDate }) {
+    return new Promise(async (resolve) => {
+      const overlay = document.createElement('div');
+      overlay.className = 'wuyi-reschedule-backdrop';
+
+      const card = document.createElement('div');
+      card.className = 'wuyi-reschedule-card';
+
+      function cleanup() {
+        if (overlay && overlay.parentElement) {
+          overlay.parentElement.removeChild(overlay);
+        }
+      }
+
+      // Step 1: 詢問是否改期
+      function renderStep1() {
+        const oldDatesStr = Array.isArray(preloadedOrders) && preloadedOrders.length > 0
+          ? preloadedOrders.map(o => o.dateTag).filter(Boolean).join('、')
+          : '';
+        const promptHeading = autoDetectedCrossDate
+          ? `🔔 <strong>防呆偵測（忘記打改期提醒）</strong>：<br>發現此客人在其他日期【<strong>${oldDatesStr}</strong>】已有預約紀錄！請問此筆是客人<strong>改期</strong>，還是<strong>新增第二筆不同日訂單</strong>？`
+          : `偵測到顧客名稱含有<strong>【改期】</strong>二字！<br>請問此筆訂單是否為客人<strong>改期</strong>？`;
+
+        card.innerHTML = `
+          <div class="wuyi-reschedule-header">
+            <div class="wuyi-reschedule-title">📅 訂單改期確認</div>
+            <button class="wuyi-reschedule-close" id="btnRescheduleClose">✕</button>
+          </div>
+          <div class="wuyi-reschedule-body">
+            <div class="wuyi-reschedule-msg">
+              ${promptHeading}
+            </div>
+            <div style="font-size: 13px; color: #64748b; background: #f8fafc; padding: 10px 12px; border-radius: 8px; border: 1px dashed #cbd5e1;">
+              👤 顧客名稱：<strong>${cleanCustomerName}</strong><br>
+              📅 新取貨日期：<strong>${newDateTag || '未填寫'}</strong>
+            </div>
+            <div class="wuyi-reschedule-footer">
+              <button class="wuyi-btn-reschedule secondary" id="btnRescheduleCancel">取消</button>
+              <button class="wuyi-btn-reschedule normal" id="btnRescheduleNormal">否，正常傳送(第2筆)</button>
+              <button class="wuyi-btn-reschedule primary" id="btnRescheduleConfirm">是，這是改期</button>
+            </div>
+          </div>
+        `;
+
+        card.querySelector('#btnRescheduleClose').onclick = () => { cleanup(); resolve({ canceled: true }); };
+        card.querySelector('#btnRescheduleCancel').onclick = () => { cleanup(); resolve({ canceled: true }); };
+        card.querySelector('#btnRescheduleNormal').onclick = () => { cleanup(); resolve({ isReschedule: false }); };
+        card.querySelector('#btnRescheduleConfirm').onclick = () => {
+          if (Array.isArray(preloadedOrders) && preloadedOrders.length > 0) {
+            renderStep3Select(preloadedOrders);
+          } else {
+            renderStep2Query();
+          }
+        };
+      }
+
+      // Step 2: 查詢此客人舊預訂資訊並詢問是否刪除
+      async function renderStep2Query() {
+        card.innerHTML = `
+          <div class="wuyi-reschedule-header">
+            <div class="wuyi-reschedule-title">🔍 查詢舊預約紀錄</div>
+            <button class="wuyi-reschedule-close" id="btnRescheduleClose">✕</button>
+          </div>
+          <div class="wuyi-reschedule-body">
+            <div class="wuyi-reschedule-msg" style="text-align: center; padding: 20px 0; color: #64748b;">
+              <div style="font-size: 24px; margin-bottom: 8px;">⏳</div>
+              正在查詢客人【${cleanCustomerName}】的歷史預約資訊...
+            </div>
+          </div>
+        `;
+        card.querySelector('#btnRescheduleClose').onclick = () => { cleanup(); resolve({ canceled: true }); };
+
+        let orders = [];
+        try {
+          if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage && webhookUrl) {
+            const res = await new Promise(r => {
+              chrome.runtime.sendMessage({
+                action: 'callGoogleWebhook',
+                url: webhookUrl,
+                payload: {
+                  action: 'queryCustomerOldOrders',
+                  customerName: cleanCustomerName,
+                  lineName: cleanLineName,
+                  customerPhone: customerPhone
+                }
+              }, r);
+            });
+            if (res && res.data && Array.isArray(res.data.orders)) {
+              orders = res.data.orders;
+            }
+          }
+        } catch (e) {
+          console.warn('Query old orders error:', e);
+        }
+
+        renderStep3Select(orders);
+      }
+
+      // Step 3: 列出可刪除的舊日期並確認刪除
+      function renderStep3Select(orders) {
+        const candidateOrders = Array.isArray(orders) ? orders : [];
+        let listHtml = '';
+        let defaultOldTag = candidateOrders.length > 0 ? candidateOrders[0].dateTag : '';
+
+        if (candidateOrders.length > 0) {
+          listHtml = `
+            <div class="wuyi-reschedule-msg">
+              ${candidateOrders.length > 1 ? `此客人預定多次，請選擇欲<strong>刪除改期</strong>的舊取貨日期：` : `找到此客人舊的預約紀錄，確認是否刪除舊的 Google Drive 圖片與 Google 試算表檔案？`}
+            </div>
+            <div class="wuyi-reschedule-order-list">
+              ${candidateOrders.map((o, idx) => `
+                <div class="wuyi-reschedule-order-item ${idx === 0 ? 'selected' : ''}" data-tag="${o.dateTag}">
+                  <span class="wuyi-reschedule-order-badge">📅 ${o.dateTag}</span>
+                  <div class="wuyi-reschedule-order-desc">
+                    <strong>${o.date} ${o.time ? '(' + o.time + ')' : ''}</strong><br>
+                    <span>${o.summary || '訂單內容'}</span>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `;
+        } else {
+          listHtml = `
+            <div class="wuyi-reschedule-msg">
+              在試算表未找到舊預約紀錄。<br>
+              請確認或輸入客人原本的舊取貨日期 (4碼代碼，例如 <strong>1102</strong>) 以便刪除雲端小卡：
+            </div>
+            <input type="text" class="wuyi-reschedule-input" id="inputManualOldTag" placeholder="例：1102" maxlength="8" value="">
+          `;
+        }
+
+        card.innerHTML = `
+          <div class="wuyi-reschedule-header">
+            <div class="wuyi-reschedule-title">🗑️ 確認刪除舊單並改期</div>
+            <button class="wuyi-reschedule-close" id="btnRescheduleClose">✕</button>
+          </div>
+          <div class="wuyi-reschedule-body">
+            ${listHtml}
+            <div class="wuyi-reschedule-footer" style="display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px;">
+              <button class="wuyi-btn-reschedule secondary" id="btnRescheduleCancel">取消</button>
+              <button class="wuyi-btn-reschedule manual" id="btnRescheduleManual" title="不執行自動雲端刪除，直接改期建立新單（杜絕任何權限或逾時報錯，可隨後手動刪除）">📝 保留/手動刪除舊單並改期</button>
+              <button class="wuyi-btn-reschedule primary" id="btnRescheduleDoDelete" title="自動嘗試刪除舊小卡與試算表列，並建立新改期單">🗑️ 自動刪除舊單並改期</button>
+            </div>
+            <div style="margin-top: 10px; padding: 8px 10px; background: #f8fafc; border-radius: 8px; font-size: 11px; color: #64748b; line-height: 1.5; border: 1px dashed #cbd5e1; text-align: left;">
+              💡 <strong>其他方式（手動刪除）：</strong> 若雲端出現權限或逾時錯誤，推薦點擊「<strong>📝 保留/手動刪除舊單並改期</strong>」先順暢產出新單，再直接手動維護：
+              <div style="margin-top: 5px; display: flex; gap: 8px;">
+                <a href="https://docs.google.com/spreadsheets/d/1TqaoolE2a1zSo9ON5b6OIJo0vNuztCAw7l0hcY0iQxU/edit" target="_blank" rel="noopener noreferrer" style="color: #2563eb; text-decoration: underline; font-weight: 600;">📊 開啟 Google 試算表手動刪除</a>
+                <span>•</span>
+                <a href="https://drive.google.com/drive/folders/1aFAvK33ML41x0JgHlCF6WcA6006Emq4J" target="_blank" rel="noopener noreferrer" style="color: #2563eb; text-decoration: underline; font-weight: 600;">📁 開啟雲端小卡資料夾</a>
+              </div>
+            </div>
+          </div>
+        `;
+
+        let selectedTag = defaultOldTag;
+
+        const items = card.querySelectorAll('.wuyi-reschedule-order-item');
+        items.forEach(it => {
+          it.onclick = () => {
+            items.forEach(i => i.classList.remove('selected'));
+            it.classList.add('selected');
+            selectedTag = it.getAttribute('data-tag');
+          };
+        });
+
+        const manualInput = card.querySelector('#inputManualOldTag');
+        if (manualInput) {
+          manualInput.oninput = () => { selectedTag = manualInput.value.trim(); };
+        }
+
+        card.querySelector('#btnRescheduleClose').onclick = () => { cleanup(); resolve({ canceled: true }); };
+        card.querySelector('#btnRescheduleCancel').onclick = () => { cleanup(); resolve({ canceled: true }); };
+
+        const btnManual = card.querySelector('#btnRescheduleManual');
+        if (btnManual) {
+          btnManual.onclick = () => {
+            if (manualInput && !selectedTag) {
+              selectedTag = manualInput.value.trim();
+            }
+            if (!selectedTag && candidateOrders.length > 0) {
+              selectedTag = candidateOrders[0].dateTag;
+            }
+            cleanup();
+            resolve({
+              isReschedule: true,
+              oldDateTagToDelete: selectedTag || '',
+              manualDelete: true
+            });
+          };
+        }
+
+        card.querySelector('#btnRescheduleDoDelete').onclick = () => {
+          if (manualInput && !selectedTag) {
+            selectedTag = manualInput.value.trim();
+          }
+          if (!selectedTag && candidateOrders.length > 0) {
+            selectedTag = candidateOrders[0].dateTag;
+          }
+          cleanup();
+          resolve({
+            isReschedule: true,
+            oldDateTagToDelete: selectedTag || ''
+          });
+        };
+      }
+
+      overlay.appendChild(card);
+      document.body.appendChild(overlay);
+      renderStep1();
     });
   }
 
-  // 自動同步至 Google 試算表 (雙重防重複：前端特徵比對 + 後端覆寫)
-  async function autoSyncToGoogleSheets() {
+  // 【防漏做】多花單/多蛋糕試算表摘要自動合併輔助函式 (例：1️⃣4吋 / 2️⃣6吋)
+  function summarizeMultiItemsForSheets(allItems, baseOrderState) {
+    const fItems = (allItems || []).filter(it => it.type === 'flower' && it.text && it.text !== '無');
+    const cItems = (allItems || []).filter(it => it.type === 'cake' && it.text && it.text !== '無');
+
+    let orderType = baseOrderState.orderType;
+    if (cItems.length > 1 || fItems.length > 1) {
+      const parts = [];
+      if (cItems.length > 0) parts.push(cItems.length > 1 ? `蛋糕x${cItems.length}` : '蛋糕');
+      if (fItems.length > 0) parts.push(fItems.length > 1 ? `花束x${fItems.length}` : '花束');
+      orderType = parts.join('+');
+    }
+
+    let cakeSize = baseOrderState.cake.size || '';
+    let cakeFlavor = baseOrderState.cake.flavor || '';
+    let cakeInscription = baseOrderState.cake.inscription || '';
+
+    if (cItems.length > 1 && Ext && typeof Ext.parseOrderText === 'function') {
+      const sizes = [];
+      const flavors = [];
+      const inscriptions = [];
+      cItems.forEach((it, idx) => {
+        const num = NUM_EMOJIS[idx] || `${idx + 1}️⃣`;
+        const parsed = Ext.parseOrderText(it.text);
+        const sz = (parsed && parsed.cake && parsed.cake.size) || '';
+        const fl = (parsed && parsed.cake && parsed.cake.flavor) || '';
+        const ins = (parsed && parsed.cake && parsed.cake.inscription) || '';
+        if (sz) sizes.push(`${num}${sz}`);
+        if (fl) flavors.push(`${num}${fl}`);
+        if (ins) inscriptions.push(`${num}${ins}`);
+      });
+      if (sizes.length > 0) cakeSize = sizes.join(' / ');
+      if (flavors.length > 0) cakeFlavor = flavors.join(' / ');
+      if (inscriptions.length > 0) cakeInscription = inscriptions.join(' / ');
+    }
+
+    let flowerBudget = baseOrderState.flower.budget || '';
+    let flowerColor = baseOrderState.flower.color || '';
+
+    if (fItems.length > 1 && Ext && typeof Ext.parseOrderText === 'function') {
+      const budgets = [];
+      const colors = [];
+      fItems.forEach((it, idx) => {
+        const num = NUM_EMOJIS[idx] || `${idx + 1}️⃣`;
+        const parsed = Ext.parseOrderText(it.text);
+        const bg = (parsed && parsed.flower && parsed.flower.budget) || '';
+        const cl = (parsed && parsed.flower && parsed.flower.color) || '';
+        if (bg) budgets.push(`${num}${bg}`);
+        if (cl) colors.push(`${num}${cl}`);
+      });
+      if (budgets.length > 0) flowerBudget = budgets.join(' / ');
+      if (colors.length > 0) flowerColor = colors.join(' / ');
+    }
+
+    return {
+      orderType,
+      cakeSize,
+      cakeFlavor,
+      cakeInscription,
+      flowerBudget,
+      flowerColor
+    };
+  }
+
+  // 自動同步至 Google 試算表 (雙重防重複：前端特徵比對 + 後端覆寫，完整填入 20+1 項標準稽核與複查狀態欄位)
+  async function autoSyncToGoogleSheets(forceSync = false, deleteOldDateTag = null, reviewStatus = null) {
     try {
       const settings = await getSettings();
       if (!settings.googleSheetsWebhookUrl) {
         return { skipped: true, reason: 'no_webhook' };
+      }
+
+      const finalReviewStatus = reviewStatus || state.currentReviewStatus || '⏳ 待複查';
+      const dateTagVal = (inputDateTag ? inputDateTag.value.trim() : '') || state.orderState.pickup.dateTag || (state.orderState.pickup.date || '').replace(/[\/\.]/g, '-');
+
+      // 【防空白單】若尚未填寫取貨日期，自動略過同步，防止試算表產生無日期的空白廢單
+      if (!dateTagVal) {
+        return { skipped: true, reason: 'missing_pickup_date' };
       }
 
       // 計算目前訂單的特徵 Key
@@ -1912,31 +3530,75 @@
         state.orderState.customer.name || '',
         state.orderState.customer.phone || '',
         state.orderState.customer.lineName || '',
-        state.pricingState.total || '0'
+        state.pricingState.total || '0',
+        finalReviewStatus
       ].join('__');
 
-      // 若剛剛才同步過相同訂單，跳過重複發送
-      if (lastSyncedOrderKey === currentOrderKey) {
+      // 若非強制同步且剛剛才同步過相同訂單，跳過重複發送
+      if (!forceSync && lastSyncedOrderKey === currentOrderKey) {
         return { skipped: true, reason: 'already_synced' };
       }
 
+      const pParsed = txtPricing && txtPricing.value ? Ext.parsePricingText(txtPricing.value) : state.pricingState;
+
+      // 多層次訂單總額 (finalTotal) 強健擷取：確保金額絕不漏傳
+      let finalTotal = (pParsed && pParsed.total) || (state.pricingState && state.pricingState.total) || 0;
+      if (!finalTotal && pParsed && Array.isArray(pParsed.items) && pParsed.items.length > 0) {
+        finalTotal = pParsed.items.reduce((s, it) => s + (Number(it.price) || 0), 0);
+      }
+      if (!finalTotal && txtPricing && txtPricing.value) {
+        const mTot = txtPricing.value.match(/(?:總共|合計|總計|金額|尾款|費用|結帳|訂單總額)[\s:：\$]*([0-9,]+)/i);
+        if (mTot) finalTotal = parseInt(mTot[1].replace(/,/g, ''), 10);
+        else {
+          const mDol = txtPricing.value.match(/(?:NT\$?|\$)\s*([0-9,]+)/i);
+          if (mDol) finalTotal = parseInt(mDol[1].replace(/,/g, ''), 10);
+          else {
+            const mPure = txtPricing.value.trim().match(/^([0-9,]+)(?:\s*元)?$/);
+            if (mPure) finalTotal = parseInt(mPure[1].replace(/,/g, ''), 10);
+          }
+        }
+      }
+      if (!finalTotal && state.orderState.flower && state.orderState.flower.budget) {
+        const b = parseInt(String(state.orderState.flower.budget).replace(/[^\d]/g, ''), 10);
+        if (b > 0) finalTotal = b;
+      }
+      if (!finalTotal) {
+        const allNotes = [getCakeOrderText(), getFlowerOrderText(), (txtPricing ? txtPricing.value : ''), state.orderState.rawText].filter(Boolean).join('\n');
+        const mAll = allNotes.match(/(?:總共|合計|總計|金額|尾款|結帳|預算)[\s:：\$]*([0-9,]+)/i);
+        if (mAll) finalTotal = parseInt(mAll[1].replace(/,/g, ''), 10);
+      }
+
+      const lineNameVal = (state.orderState.customer.lineName || state.orderState.customer.name || '客戶').trim().replace(/[\/\\:*?"<>|]/g, '_');
+      const pickupTimeVal = state.orderState.pickup.time || '';
+      const filenameVal = buildCardFilename(dateTagVal, pickupTimeVal, lineNameVal);
+      const multiSummary = summarizeMultiItemsForSheets(getAllOrderItems(), state.orderState);
+
       const payload = {
-        pickupDate: state.orderState.pickup.date,
+        pickupDate: dateTagVal || state.orderState.pickup.date,
+        dateTag: dateTagVal,
+        deleteOldDateTag: deleteOldDateTag || null,
+        oldDateTag: deleteOldDateTag || null,
         pickupTime: state.orderState.pickup.time,
         location: state.orderState.pickup.location,
         customerName: state.orderState.customer.name,
         customerPhone: state.orderState.customer.phone,
         lineName: state.orderState.customer.lineName,
-        orderType: state.orderState.orderType,
-        cakeSize: state.orderState.cake.size,
-        cakeFlavor: state.orderState.cake.flavor,
-        cakeInscription: state.orderState.cake.inscription,
+        orderType: multiSummary.orderType,
+        cakeSize: multiSummary.cakeSize,
+        cakeFlavor: multiSummary.cakeFlavor,
+        cakeInscription: multiSummary.cakeInscription,
         addon: state.orderState.cake.addon,
-        flowerBudget: state.orderState.flower.budget,
-        flowerColor: state.orderState.flower.color,
+        flowerBudget: multiSummary.flowerBudget,
+        flowerColor: multiSummary.flowerColor,
         flowerPaper: state.orderState.flower.paper,
-        totalPrice: state.pricingState.total,
-        rawText: state.orderState.rawText
+        totalPrice: finalTotal,
+        cakeText: getCakeOrderText(),
+        flowerText: getFlowerOrderText(),
+        pricingText: txtPricing ? txtPricing.value : '',
+        filename: filenameVal,
+        reviewStatus: finalReviewStatus,
+        nikkiChecked: finalReviewStatus.includes('已複查'),
+        rawText: state.orderState.rawText || [getCombinedOrderText(), (txtPricing ? txtPricing.value : '')].filter(Boolean).join('\n\n')
       };
 
       return new Promise((resolve) => {
@@ -1946,14 +3608,15 @@
             url: settings.googleSheetsWebhookUrl,
             payload: payload
           }, (res) => {
+            if (chrome.runtime.lastError) {
+              resolve({ error: chrome.runtime.lastError.message || '試算表同步連線失敗' });
+              return;
+            }
             if (res && res.success) {
               lastSyncedOrderKey = currentOrderKey;
-              resolve({ success: true });
-            } else if (res && res.error) {
-              resolve({ error: res.error });
+              resolve({ success: true, data: res.data || null });
             } else {
-              lastSyncedOrderKey = currentOrderKey;
-              resolve({ success: true });
+              resolve({ error: (res && res.error) || '試算表同步失敗' });
             }
           });
         } else {
@@ -1973,9 +3636,135 @@
   const btnQuickMsgFlower = root.querySelector('#btnQuickMsgFlower');
 
   const DEFAULT_QUICK_MSG = {
+    cake: `您好 ，
+這是您 取 貨 出 示 的 『 訂 單 』建議先 截圖保存喔
+
+麻煩確認後 回覆我們以上訂單 『正確』 或是 『不正確 需修改』謝謝您～
+
+
+
+⭐️當天完成後「無法重做」或是「修改樣式」喔！
+
+⭐️若一開始沒有告知題字內容
+   訂單溝通且完成後才告知要加字
+（會視情況拒絕&額外收費喔）
+
+⭐️訂單有「特殊要求」或「客製的細節部分」
+   請確認訂單內容 是 否 標  註  正 確
+   當天會按照這訂單內容去製作
+
+
+🔺麻煩務必檢查🔺
+
+您的 「任 何 客 製  要 求」溝通的最終版本
+有完整且明確表達在訂單上面
+若是有『題字』請再三檢查確認喔～
+
+---
+
+▪️
+請確認自行加購的商品標示清楚
+當天領取請跟我們當面核對點交是否拿齊全
+比如購買蛋糕(餐具 造型蠟燭 生日插牌 保冰袋劑 等)
+比如購買花束(提袋 襯紙等)
+
+⚠️取貨需提供上方的「訂單截圖」
+   以方便核對是否資訊正確才領取唷！
+
+⚠️取貨日當天，請『當面跟我們點清』
+   加購物品是不是有齊全再領走唷！
+
+▪️蛋糕製作時段為當日上午，
+     期間無法即時回覆訊息，敬請見諒
+
+▪️動物鮮奶油蛋糕比較脆弱，
+    建議「開車取蛋糕並放在平坦的腳踏上會更安全」
+    或是「機車雙載由後座提拿」，
+    若是由跑腿取貨建議選擇『汽車』方式喔！
+
+▪️若是訂購人與取貨人不同，
+    請事先告知，以免領取無法核對資訊，
+    也務必將訂單截圖資訊發給取貨人跟我們核對
+
+▪️自取當天請在您約定的時間前來取貨，
+    當天嚴重大大遲到不取貨，我們則不等候，
+    需請您找家人朋友or付費找跑腿取走蛋糕，
+    打烊後門店不保留代保管冷藏蛋糕
+
+🥵🫠動物鮮奶油蛋糕在室溫下10-15分鐘
+        就會融化容易導致蛋糕倒塌、傾斜
+        加上運輸更有移位等問題
+        有保冰袋＋保冰劑可以維持30-40分鐘
+
+🥵🫠務必務必取貨當天
+        要將蛋糕放置在冰箱裡面
+        才有「保冷的狀態下」才能有完美的蛋糕喔 
+        蛋糕冷藏即可，並在1-3天內食用口感最佳。
+
+📦
+漢堡盒（包裝盒15*15*8cm）
+4寸（包裝盒17*17*20cm）
+6寸（包裝盒22*22*24cm）
+8寸（包裝盒26*26*24cm）
+
+感謝您🫶🏻`,
+    flower: `您好，這是您的花束 💐🤍
+以下是花束照護小提醒，請您參考～
+
+
+🌷 鮮花照護
+
+▫️ 鮮花較脆弱，請避免風吹、日曬及雨淋，
+     取貨時請先確認花況再離開喔！
+
+▫️ 建議開車取貨；若騎機車，
+     請將花束放入提袋並放置於腳踏板，
+     避免放入車廂或受到強風吹襲。
+
+▫️ 鮮花平均觀賞期約 3～7 天，
+     回家後可拆除包裝，放入乾淨花器中。
+
+▫️ 每 1～2 天換水一次，
+     並將花腳斜剪一小段，
+     幫助花朵吸水。
+
+▫️ 建議放置於涼爽的冷氣房，
+     避免陽光直曬、高溫環境及冷氣出風口直吹。
+
+▫️ 鮮花若因高溫或曝曬而失水、影響花況，
+     屬於自然現象。
+
+▫️ 花草皆有自然生長的痕跡，
+    每朵花的姿態與狀態都不同，
+    無法保證完美無瑕，謝謝您的理解 🤍
+
+
+
+🌹 永生花照護
+
+▫️ 請放置於乾燥陰涼處，
+     避免陽光直曬及潮濕環境。
+
+▫️ 妥善保存約可觀賞 1～3 年，
+     隨時間褪色或風化皆屬自然現象。
+
+▫️ 若花朵沾附灰塵，可使用小刷具輕刷，
+     或以吹風機的弱風吹除。`
+  };
+
+  const OLD_DEFAULT_MSG = {
     cake: '您好！這是為您安排的蛋糕預約取貨確認單，請核對上方圖片中的品項、日期與訂購資訊是否無誤喔！取貨當天請向門市夥伴出示確認小卡即可，感謝您！🍰',
     flower: '您好！這是為您安排的花束預約確認單，請核對上方圖片中的花材色系、包裝與取貨時間是否正確喔！感謝您的訂購，祝您有美好的一天！💐'
   };
+
+  function getQuickMsg(type, defaultText) {
+    const storageKey = `wuyi_custom_msg_${type}`;
+    const stored = localStorage.getItem(storageKey);
+    if (!stored || stored === OLD_DEFAULT_MSG[type]) {
+      return defaultText;
+    }
+    return stored;
+  }
 
   function setupQuickMsgButton(btn, type, label, defaultText) {
     if (!btn) return;
@@ -1986,7 +3775,7 @@
     const handleEdit = () => {
       clearTimeout(clickTimer);
       clickCount = 0;
-      const currentMsg = localStorage.getItem(storageKey) || defaultText;
+      const currentMsg = getQuickMsg(type, defaultText);
       const newMsg = prompt(`請編輯按【${label}】後傳送給客人的確認訊息內容：`, currentMsg);
       if (newMsg !== null && newMsg.trim()) {
         localStorage.setItem(storageKey, newMsg.trim());
@@ -2001,164 +3790,150 @@
       handleEdit();
     });
 
-    btn.addEventListener('click', (e) => {
+    btn.addEventListener('click', async (e) => {
       e.preventDefault();
       e.stopPropagation();
 
-      // 原生三連擊偵測 (e.detail >= 3)
-      if (e.detail >= 3) {
+      // 原生三連擊或雙擊 (e.detail >= 3 或按住 Shift/Alt) 進入編輯模式
+      if (e.detail >= 3 || e.shiftKey || e.altKey) {
         handleEdit();
         return;
       }
 
-      clickCount++;
-      if (clickCount >= 3) {
-        handleEdit();
-        return;
+      // 按 1 下：複製確認訊息至剪貼簿 (回歸最穩定快速的剪貼簿複製模式)
+      const currentMsg = getQuickMsg(type, defaultText);
+      const activeWin = (panel && panel.ownerDocument && panel.ownerDocument.defaultView) || (typeof window !== 'undefined' ? window : null);
+      const copied = await copyTextToClipboard(currentMsg, activeWin);
+      if (copied) {
+        showToast(`📋 已複製【${label}】確認訊息！可在對話框按 Ctrl+V 貼上`);
+      } else {
+        showToast(`⚠️ 複製【${label}】訊息失敗，請手動複製`);
       }
-
-      // 按 1 下：傳給客人訊息
-      clearTimeout(clickTimer);
-      clickTimer = setTimeout(async () => {
-        if (clickCount === 1) {
-          const currentMsg = localStorage.getItem(storageKey) || defaultText;
-          showToast(`⏳ 正在傳送【${label}】確認訊息...`);
-          const res = await sendTextMessageToLineChat(currentMsg);
-          showToast(res.message);
-        }
-        clickCount = 0;
-      }, 450);
     });
   }
 
   setupQuickMsgButton(btnQuickMsgCake, 'cake', '🎂 蛋糕', DEFAULT_QUICK_MSG.cake);
   setupQuickMsgButton(btnQuickMsgFlower, 'flower', '💐 花束', DEFAULT_QUICK_MSG.flower);
 
-  // 自動將確認訊息填入 LINE 聊天室輸入框並送出
-  async function sendTextMessageToLineChat(text) {
-    if (!text || !text.trim()) return { success: false, message: '⚠️ 訊息內容為空' };
-
-    const inputSelectors = [
-      'textarea[placeholder*="輸入"]',
-      'textarea[placeholder*="訊息"]',
-      'textarea',
-      '[contenteditable="true"]'
-    ];
-
-    const allInputs = Array.from(document.querySelectorAll(inputSelectors.join(', '))).filter(isVisibleOnScreen);
-    const chatInput = allInputs.find(inp => {
-      if (inp.closest('#wuyi-helper-root, #wuyi-order-helper-root')) return false;
-      if (inp.closest('[role="dialog"], [class*="modal"], aside, [class*="drawer"]')) return false;
-      if (inp.closest('[class*="chat-list"], [class*="chatList"], [class*="room-list"], nav')) return false;
-      return true;
-    });
-
-    if (!chatInput) {
-      await copyTextToClipboard(text);
-      return { success: false, message: '📋 已複製訊息至剪貼簿！(未偵測到 LINE 訊息輸入框)' };
-    }
-
-    chatInput.focus();
-    const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set ||
-                         Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
-    if (nativeSetter) {
-      nativeSetter.call(chatInput, text);
-    } else {
-      chatInput.value = text;
-    }
-    if (chatInput.isContentEditable) {
-      chatInput.textContent = text;
-    }
-    chatInput.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
-    chatInput.dispatchEvent(new Event('input', { bubbles: true }));
-    chatInput.dispatchEvent(new Event('change', { bubbles: true }));
-
-    await new Promise(r => setTimeout(r, 150));
-
-    const allBtns = Array.from(document.querySelectorAll('button, [role="button"], a')).filter(isVisibleOnScreen);
-    const sendBtn = allBtns.find(b => {
-      if (b.closest('#wuyi-helper-root, #wuyi-order-helper-root')) return false;
-      const t = (b.textContent || '').trim();
-      const aria = (b.getAttribute('aria-label') || '').trim();
-      return t === '傳送' || t === '送出' || aria.includes('傳送') || aria.includes('send');
-    });
-
-    if (sendBtn && !sendBtn.disabled) {
-      triggerRealClick(sendBtn);
-    } else {
-      ['keydown', 'keypress', 'keyup'].forEach(type => {
-        chatInput.dispatchEvent(new KeyboardEvent(type, {
-          key: 'Enter',
-          code: 'Enter',
-          keyCode: 13,
-          which: 13,
-          bubbles: true
-        }));
-      });
-    }
-
-    return { success: true, message: '🚀 已傳送確認訊息給客人！' };
-  }
-
-  // 輔助函式：文字寫入剪貼簿 (雙重保險：現代 Clipboard API + 離屏 textarea 回退機制，解決 Document not focused 報錯)
-  async function copyTextToClipboard(text) {
+  // 輔助函式：文字寫入剪貼簿 (多視窗相容：支援獨立視窗、PiP 浮窗與主視窗)
+  async function copyTextToClipboard(text, preferredWin) {
     if (!text && text !== '') return false;
 
-    // 1. 嘗試主動獲取視窗焦點
-    try {
-      if (typeof window !== 'undefined' && window.focus) {
-        window.focus();
+    let win = preferredWin;
+    if (!win && typeof document !== 'undefined') {
+      if (document.activeElement && document.activeElement.ownerDocument && document.activeElement.ownerDocument.defaultView) {
+        win = document.activeElement.ownerDocument.defaultView;
+      } else if (panel && panel.ownerDocument && panel.ownerDocument.defaultView) {
+        win = panel.ownerDocument.defaultView;
       }
-    } catch (_) {}
+    }
+    if (!win && typeof window !== 'undefined') win = window;
 
-    // 2. 優先嘗試現代 Clipboard API
-    if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+    if (win && win.focus) {
+      try { win.focus(); } catch (_) {}
+    }
+
+    // 1. 優先嘗試現代 Clipboard API
+    const nav = (win && win.navigator) || (typeof navigator !== 'undefined' ? navigator : null);
+    if (nav && nav.clipboard && nav.clipboard.writeText) {
       try {
-        await navigator.clipboard.writeText(text);
+        await nav.clipboard.writeText(text);
         return true;
       } catch (err) {
-        console.warn('navigator.clipboard.writeText 失敗 (可能因未聚焦)，切換至 execCommand 回退機制:', err);
+        console.warn('nav.clipboard.writeText 失敗，切換至 execCommand 回退機制:', err);
       }
     }
 
-    // 3. 回退方案：建立離屏 textarea 執行 document.execCommand('copy')
-    try {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.top = '0';
-      ta.style.left = '0';
-      ta.style.width = '2em';
-      ta.style.height = '2em';
-      ta.style.padding = '0';
-      ta.style.border = 'none';
-      ta.style.outline = 'none';
-      ta.style.boxShadow = 'none';
-      ta.style.background = 'transparent';
-      ta.style.opacity = '0';
-      ta.setAttribute('readonly', '');
-      document.body.appendChild(ta);
-      ta.focus();
-      ta.select();
-      ta.setSelectionRange(0, ta.value.length);
-      const successful = document.execCommand('copy');
-      document.body.removeChild(ta);
-      return successful;
-    } catch (fallbackErr) {
-      console.error('所有剪貼簿寫入方式皆失敗:', fallbackErr);
-      return false;
+    // 2. 回退方案：建立離屏 textarea 執行 document.execCommand('copy')
+    const doc = (win && win.document) || (typeof document !== 'undefined' ? document : null);
+    if (doc && doc.body) {
+      try {
+        const ta = doc.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.top = '0';
+        ta.style.left = '0';
+        ta.style.width = '2em';
+        ta.style.height = '2em';
+        ta.style.padding = '0';
+        ta.style.border = 'none';
+        ta.style.outline = 'none';
+        ta.style.boxShadow = 'none';
+        ta.style.background = 'transparent';
+        ta.style.opacity = '0';
+        ta.setAttribute('readonly', '');
+        doc.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        ta.setSelectionRange(0, ta.value.length);
+        const successful = doc.execCommand('copy');
+        doc.body.removeChild(ta);
+        if (successful) return true;
+      } catch (fallbackErr) {
+        console.error('所有剪貼簿寫入方式皆失敗:', fallbackErr);
+      }
     }
+
+    return false;
   }
 
-  // 讀取設定
+  // 快捷按鈕：開啟 Google 試算表只檢視指定固定日期的全部訂單
+  const btnViewSheetDate = root.querySelector('#btnViewSheetDate');
+  if (btnViewSheetDate) {
+    btnViewSheetDate.addEventListener('click', async () => {
+      const dateTagVal = (inputDateTag ? inputDateTag.value.trim() : '') || state.orderState.pickup.dateTag || (state.orderState.pickup.date || '').replace(/[\/\.]/g, '-');
+      if (!dateTagVal) {
+        showToast('⚠️ 請先輸入或由訂單帶入「標籤日期」(例：1108)');
+        return;
+      }
+
+      const settings = await getSettings();
+      const webhookUrl = settings.googleSheetsWebhookUrl || DEFAULT_WEBHOOK_URL;
+      const sheetUrl = 'https://docs.google.com/spreadsheets/d/1TqaoolE2a1zSo9ON5b6OIJo0vNuztCAw7l0hcY0iQxU/edit';
+
+      showToast(`🔍 正在試算表篩選【${dateTagVal}】的訂單...`);
+
+      // 透過 Service Worker 發送篩選指令給 Google Apps Script
+      if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+        chrome.runtime.sendMessage({
+          action: 'syncToGoogleSheets',
+          url: webhookUrl,
+          payload: {
+            action: 'filterSheetByDate',
+            dateTag: dateTagVal
+          }
+        }, () => {});
+      }
+
+      // 開啟 Google 試算表 (在分頁中檢視)
+      try {
+        window.open(sheetUrl, '_blank');
+      } catch (_) {
+        if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.create) {
+          chrome.tabs.create({ url: sheetUrl });
+        }
+      }
+
+      showToast(`🔍 已開啟 Google 試算表！只檢視【${dateTagVal}】的訂單`);
+    });
+  }
+
+  // 預設 Google Apps Script 試算表 Webhook 網址
+  const DEFAULT_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbyWmZqHYc1THus_JRa54ZDsU3rRck4r4snh_7B3mzjjKXrNLIUTWmibCQQloiSXefL_kQ/exec';
+
+  // 讀取設定 (若尚未設定則自動採用最新預設網址)
   function getSettings() {
     return new Promise((resolve) => {
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
         chrome.storage.sync.get(['googleSheetsWebhookUrl'], (res) => {
-          resolve(res || {});
+          const cfg = res || {};
+          if (!cfg.googleSheetsWebhookUrl) {
+            cfg.googleSheetsWebhookUrl = DEFAULT_WEBHOOK_URL;
+          }
+          resolve(cfg);
         });
       } else {
-        resolve({});
+        resolve({ googleSheetsWebhookUrl: DEFAULT_WEBHOOK_URL });
       }
     });
   }

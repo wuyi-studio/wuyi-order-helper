@@ -1,16 +1,18 @@
+const DEFAULT_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbyWmZqHYc1THus_JRa54ZDsU3rRck4r4snh_7B3mzjjKXrNLIUTWmibCQQloiSXefL_kQ/exec';
+
 document.addEventListener('DOMContentLoaded', () => {
   const webhookInput = document.getElementById('webhookUrl');
   const btnSave = document.getElementById('btnSave');
   const btnTest = document.getElementById('btnTest');
   const statusMsg = document.getElementById('statusMessage');
 
-  // 讀取既有設定
+  // 讀取既有設定 (若尚未設定或留空，預設帶入最新官方試算表 Webhook 網址)
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
     chrome.storage.sync.get(['googleSheetsWebhookUrl'], (res) => {
-      if (res && res.googleSheetsWebhookUrl) {
-        webhookInput.value = res.googleSheetsWebhookUrl;
-      }
+      webhookInput.value = (res && res.googleSheetsWebhookUrl) ? res.googleSheetsWebhookUrl : DEFAULT_WEBHOOK_URL;
     });
+  } else {
+    webhookInput.value = localStorage.getItem('googleSheetsWebhookUrl') || DEFAULT_WEBHOOK_URL;
   }
 
   // 儲存設定

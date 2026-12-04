@@ -24,18 +24,18 @@
   box-sizing: border-box;
 }
 
-/* 1. 右側懸浮把手 (Handle Pill) - 位於畫面右側，醒目溫暖烘焙色系，保證永遠可見不被覆蓋 */
+/* 1. 右側懸浮把手 (Handle Pill) - 位於畫面右側，醒目溫暖烘焙色系，可上下拖曳移動位置 */
 .wuyi-handle-pill {
   position: fixed !important;
   right: 0 !important;
   left: auto !important;
-  top: 40% !important;
-  transform: translateY(-50%) !important;
+  top: 40%;
+  transform: translateY(-50%);
   background: linear-gradient(135deg, #fb7185 0%, #f43f5e 100%) !important;
   color: #ffffff !important;
   padding: 10px 16px !important;
   border-radius: 20px 0 0 20px !important;
-  cursor: pointer !important;
+  cursor: grab !important;
   box-shadow: -2px 4px 16px rgba(244, 63, 94, 0.45) !important;
   display: flex !important;
   align-items: center !important;
@@ -43,12 +43,19 @@
   font-weight: 700 !important;
   font-size: 14px !important;
   letter-spacing: 0.5px !important;
-  transition: all 0.25s ease !important;
+  transition: background 0.25s ease, padding 0.25s ease, box-shadow 0.25s ease !important;
   user-select: none !important;
+  touch-action: none !important;
   z-index: 2147483647 !important;
   visibility: visible !important;
   opacity: 1 !important;
   pointer-events: auto !important;
+}
+
+.wuyi-handle-pill:active,
+.wuyi-handle-pill.wuyi-handle-pill-dragging {
+  cursor: grabbing !important;
+  transition: none !important;
 }
 
 .wuyi-handle-pill:hover {
@@ -573,31 +580,42 @@ body.wuyi-sidebar-open {
 .wuyi-date-tag-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  background: #f1f5f9;
+  gap: 10px;
+  background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 8px;
-  padding: 8px 10px;
+  padding: 8px 12px;
+  margin: 6px 0 8px 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .wuyi-tag-title {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   color: #334155;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .wuyi-input-date-tag {
-  flex: 1;
+  width: 80px;
+  flex: 0 0 80px;
   background: #ffffff;
   border: 1px solid #cbd5e1;
   border-radius: 6px;
-  padding: 6px 10px;
-  font-size: 14px;
+  padding: 6px 8px;
+  font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.5px;
+  text-align: center;
   color: #6b21a8;
   outline: none;
+  box-sizing: border-box;
+  transition: all 0.15s ease;
 }
 
 .wuyi-input-date-tag:focus {
@@ -611,15 +629,19 @@ body.wuyi-sidebar-open {
   border: none;
   border-radius: 6px;
   padding: 6px 12px;
-  font-size: 13px;
+  height: 32px;
+  font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
   box-shadow: 0 1px 3px rgba(6, 199, 85, 0.35);
   transition: all 0.15s ease;
+  box-sizing: border-box;
 }
 
 .wuyi-btn-add-line-tag:hover {
@@ -629,6 +651,37 @@ body.wuyi-sidebar-open {
 }
 
 .wuyi-btn-add-line-tag:active {
+  transform: translateY(0);
+}
+
+.wuyi-btn-view-sheet-date {
+  background: #f8fafc;
+  color: #0d9488;
+  border: 1px solid #99f6e4;
+  border-radius: 6px;
+  padding: 6px 10px;
+  height: 32px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+  box-sizing: border-box;
+}
+
+.wuyi-btn-view-sheet-date:hover {
+  background: #ccfbf1;
+  border-color: #0d9488;
+  color: #0f766e;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 5px rgba(13, 148, 136, 0.25);
+}
+
+.wuyi-btn-view-sheet-date:active {
   transform: translateY(0);
 }
 
@@ -651,6 +704,13 @@ body.wuyi-sidebar-open {
   color: #475569;
 }
 
+.wuyi-btn-inline-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .wuyi-btn-inline-copy {
   background: #ffffff;
   border: 1px solid #cbd5e1;
@@ -661,12 +721,25 @@ body.wuyi-sidebar-open {
   border-radius: 4px;
   cursor: pointer;
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .wuyi-btn-inline-copy:hover {
   background: #0284c7;
   color: #ffffff;
   border-color: #0284c7;
+}
+
+.wuyi-btn-inline-copy.wuyi-btn-copy-pricing {
+  color: #b45309;
+  border-color: #fde68a;
+  background: #fffbeb;
+}
+
+.wuyi-btn-inline-copy.wuyi-btn-copy-pricing:hover {
+  background: #f59e0b;
+  color: #ffffff;
+  border-color: #f59e0b;
 }
 
 .wuyi-textarea {
@@ -711,7 +784,7 @@ body.wuyi-sidebar-open {
 
 .wuyi-action-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
 }
 
@@ -826,4 +899,534 @@ body.wuyi-sidebar-open {
 .wuyi-toast.wuyi-show {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
+}
+
+/* 7. 行事曆欄位選擇詢問視窗 (Modal) */
+.wuyi-cal-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2147483647;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.wuyi-cal-modal-card {
+  background: #ffffff;
+  border-radius: 16px;
+  width: 100%;
+  max-width: 440px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+  border: 1px solid #fecdd3;
+  overflow: hidden;
+  animation: wuyiModalPop 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  box-sizing: border-box;
+}
+
+@keyframes wuyiModalPop {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.wuyi-cal-modal-header {
+  background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%);
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #fecdd3;
+}
+
+.wuyi-cal-modal-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #9f1239;
+  letter-spacing: 0.3px;
+}
+
+.wuyi-cal-modal-close {
+  background: transparent;
+  border: none;
+  font-size: 14px;
+  color: #9f1239;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: background 0.15s ease;
+}
+
+.wuyi-cal-modal-close:hover {
+  background: #fecdd3;
+}
+
+.wuyi-cal-modal-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wuyi-cal-upload-info {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wuyi-cal-upload-status {
+  color: #166534;
+  font-weight: 700;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wuyi-cal-file-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #334155;
+}
+
+.wuyi-cal-label {
+  color: #64748b;
+  font-weight: 600;
+  min-width: 68px;
+}
+
+.wuyi-cal-val-file {
+  font-weight: 700;
+  color: #0369a1;
+  word-break: break-all;
+}
+
+.wuyi-cal-val-path {
+  font-weight: 700;
+  color: #15803d;
+}
+
+.wuyi-cal-ask-box {
+  margin-top: 2px;
+}
+
+.wuyi-cal-ask-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.wuyi-cal-ask-subtitle {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.wuyi-cal-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wuyi-cal-choice-item {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #fafafa;
+  transition: all 0.15s ease;
+}
+
+.wuyi-cal-choice-item:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.wuyi-cal-choice-item.highlight {
+  background: #fff7ed;
+  border-color: #fed7aa;
+}
+
+.wuyi-cal-choice-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+}
+
+.wuyi-cal-choice-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #e2e8f0;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.wuyi-cal-choice-badge.star {
+  background: #f97316;
+  color: #ffffff;
+}
+
+.wuyi-cal-choice-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wuyi-cal-choice-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.wuyi-cal-choice-hint {
+  font-size: 11px;
+  color: #64748b;
+  line-height: 1.3;
+}
+
+.wuyi-btn-cal-choice {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #0f172a;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.wuyi-btn-cal-choice:hover {
+  background: #0284c7;
+  color: #ffffff;
+  border-color: #0284c7;
+  transform: translateY(-1px);
+}
+
+.wuyi-btn-cal-choice.primary {
+  background: #f97316;
+  color: #ffffff;
+  border-color: #f97316;
+}
+
+.wuyi-btn-cal-choice.primary:hover {
+  background: #ea580c;
+  border-color: #ea580c;
+  box-shadow: 0 2px 6px rgba(234, 88, 12, 0.35);
+}
+
+.wuyi-cal-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.wuyi-cal-drive-link {
+  font-size: 12px;
+  color: #0284c7;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.wuyi-cal-drive-link:hover {
+  text-decoration: underline;
+}
+
+.wuyi-btn-cal-close {
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #475569;
+  padding: 5px 14px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.wuyi-btn-cal-close:hover {
+  background: #e2e8f0;
+}
+
+/* 8. NIKKI複查改期彈窗 (Reschedule Modal) */
+.wuyi-reschedule-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2147483647;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.wuyi-reschedule-card {
+  background: #ffffff;
+  border-radius: 16px;
+  width: 100%;
+  max-width: 440px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+  border: 1px solid #fbcfe8;
+  overflow: hidden;
+  animation: wuyiModalPop 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  box-sizing: border-box;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+}
+
+.wuyi-reschedule-header {
+  background: linear-gradient(135deg, #fdf2f8 0%, #fce7f3 100%);
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #fbcfe8;
+}
+
+.wuyi-reschedule-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #9d174d;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wuyi-reschedule-close {
+  background: transparent;
+  border: none;
+  font-size: 14px;
+  color: #9d174d;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: background 0.15s ease;
+}
+
+.wuyi-reschedule-close:hover {
+  background: #fbcfe8;
+}
+
+.wuyi-reschedule-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wuyi-reschedule-msg {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #1e293b;
+}
+
+.wuyi-reschedule-order-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 200px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.wuyi-reschedule-order-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border: 2px solid #e2e8f0;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.wuyi-reschedule-order-item:hover, .wuyi-reschedule-order-item.selected {
+  background: #fdf2f8;
+  border-color: #ec4899;
+}
+
+.wuyi-reschedule-order-badge {
+  background: #ec4899;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.wuyi-reschedule-order-desc {
+  flex: 1;
+  font-size: 12px;
+  color: #334155;
+  line-height: 1.4;
+}
+
+.wuyi-reschedule-input {
+  width: 100%;
+  padding: 8px 12px;
+  border: 2px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+  box-sizing: border-box;
+}
+
+.wuyi-reschedule-input:focus {
+  outline: none;
+  border-color: #ec4899;
+}
+
+.wuyi-reschedule-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.wuyi-btn-reschedule {
+  padding: 7px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  border: 1px solid transparent;
+}
+
+.wuyi-btn-reschedule.secondary {
+  background: #f1f5f9;
+  color: #475569;
+  border-color: #cbd5e1;
+}
+
+.wuyi-btn-reschedule.secondary:hover {
+  background: #e2e8f0;
+}
+
+.wuyi-btn-reschedule.primary {
+  background: #e11d48;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(225, 29, 72, 0.35);
+}
+
+.wuyi-btn-reschedule.primary:hover {
+  background: #be123c;
+}
+
+.wuyi-btn-reschedule.normal {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.wuyi-btn-reschedule.normal:hover {
+  background: #0369a1;
+}
+
+.wuyi-btn-reschedule.manual {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #93c5fd;
+}
+
+.wuyi-btn-reschedule.manual:hover {
+  background: #dbeafe;
+  color: #1e40af;
+  border-color: #60a5fa;
+}
+
+/* 動態新增花單與蛋糕組別卡片樣式 */
+.wuyi-add-group-action-row {
+  margin: 6px 0 12px 0;
+}
+
+.wuyi-btn-add-group {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.wuyi-btn-add-flower {
+  background: #fdf2f8;
+  color: #db2777;
+  border: 1.5px dashed #f472b6;
+}
+
+.wuyi-btn-add-flower:hover {
+  background: #fce7f3;
+  border-color: #ec4899;
+  color: #be185d;
+}
+
+.wuyi-btn-add-cake {
+  background: #fff7ed;
+  color: #ea580c;
+  border: 1.5px dashed #fb923c;
+}
+
+.wuyi-btn-add-cake:hover {
+  background: #ffedd5;
+  border-color: #f97316;
+  color: #c2410c;
+}
+
+.wuyi-order-group-card.wuyi-added-group {
+  background: #fafafa;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px;
+  margin-top: 10px;
+  margin-bottom: 8px;
+}
+
+.wuyi-btn-remove-group {
+  background: #fee2e2;
+  color: #dc2626;
+  border: 1px solid #fca5a5;
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.wuyi-btn-remove-group:hover {
+  background: #fecaca;
+  color: #b91c1c;
 }

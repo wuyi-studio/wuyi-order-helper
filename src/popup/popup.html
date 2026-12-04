@@ -69,81 +69,108 @@
           </button>
         </div>
 
-        <!-- 圖片與訂單內容管理區 (依需求分成 1️⃣花束 與 2️⃣蛋糕 兩大部分) -->
+        <!-- 圖片與訂單內容管理區 (依需求分成 1️⃣花束 與 2️⃣蛋糕 兩大部分，支援動態增加組別) -->
         <div class="wuyi-images-vertical">
-          <!-- 1. 💐花束(截圖) -->
-          <div class="wuyi-img-section-slot">
-            <div class="wuyi-slot-header">
-              <span class="wuyi-slot-title">💐花束(截圖)</span>
-              <div class="wuyi-slot-actions">
-                <button type="button" class="wuyi-btn-add-slot" data-group="flower" title="多加一個花束截圖空格">新增</button>
-                <button type="button" class="wuyi-btn-clear-slot" data-group="flower" id="btnClearFlower">清除</button>
+          <!-- 💐 花單容器 -->
+          <div id="wuyiFlowerGroupsContainer">
+            <div class="wuyi-order-group-card" data-group-type="flower" data-group-index="0" id="flowerGroup_0">
+              <!-- 1. 💐花束(截圖) -->
+              <div class="wuyi-img-section-slot">
+                <div class="wuyi-slot-header">
+                  <span class="wuyi-slot-title">💐花束(截圖)</span>
+                  <div class="wuyi-slot-actions">
+                    <button type="button" class="wuyi-btn-add-slot" data-group="flower" title="多加一個花束截圖空格">新增</button>
+                    <button type="button" class="wuyi-btn-clear-slot" data-group="flower" id="btnClearFlower">清除</button>
+                  </div>
+                </div>
+                <div class="wuyi-boxes-row" id="rowFlower">
+                  <div class="wuyi-box-dropzone" id="boxFlower0" title="可拖曳圖片至此，或點擊選取檔案">
+                    <div class="wuyi-box-placeholder">+ 圖1</div>
+                  </div>
+                  <div class="wuyi-box-dropzone" id="boxFlower1" title="可拖曳圖片至此，或點擊選取檔案">
+                    <div class="wuyi-box-placeholder">+ 圖2</div>
+                  </div>
+                </div>
               </div>
-            </div>
-            <div class="wuyi-boxes-row" id="rowFlower">
-              <div class="wuyi-box-dropzone" id="boxFlower0" title="可拖曳圖片至此，或點擊選取檔案">
-                <div class="wuyi-box-placeholder">+ 圖1</div>
-              </div>
-              <div class="wuyi-box-dropzone" id="boxFlower1" title="可拖曳圖片至此，或點擊選取檔案">
-                <div class="wuyi-box-placeholder">+ 圖2</div>
+
+              <!-- 1️⃣ 花束訂單內容 (介於花束截圖與蛋糕截圖之間) -->
+              <div class="wuyi-form-group" style="margin-top: -4px;">
+                <div class="wuyi-label-row">
+                  <span class="wuyi-label wuyi-item-label" id="labelFlower_0">📝 1️⃣ 花束訂單內容：</span>
+                  <button type="button" class="wuyi-btn-inline-copy btn-copy-item-direct" data-type="flower" data-index="0" id="btnCopyFlowerDirect">📋 複製花束</button>
+                </div>
+                <textarea class="wuyi-textarea txt-order-item" data-type="flower" data-index="0" id="txtFlowerOrder" rows="4" placeholder="若無花束訂單請填寫「無」..."></textarea>
               </div>
             </div>
           </div>
 
-          <!-- 1️⃣ 花束訂單內容 (介於花束截圖與蛋糕截圖之間) -->
-          <div class="wuyi-form-group" style="margin-top: -4px;">
-            <div class="wuyi-label-row">
-              <span class="wuyi-label">📝 1️⃣ 花束訂單內容：</span>
-              <button type="button" class="wuyi-btn-inline-copy" id="btnCopyFlowerDirect">📋 複製花束</button>
-            </div>
-            <textarea class="wuyi-textarea" id="txtFlowerOrder" rows="4" placeholder="若無花束訂單請填寫「無」..."></textarea>
+          <!-- 新增花單按鈕 -->
+          <div class="wuyi-add-group-action-row">
+            <button type="button" class="wuyi-btn-add-group wuyi-btn-add-flower" id="btnAddFlowerGroup" title="新增一組花束截圖與花束訂單內容">
+              ➕ 新增花單
+            </button>
           </div>
 
-          <!-- 2. 🎂蛋糕(截圖) -->
-          <div class="wuyi-img-section-slot">
-            <div class="wuyi-slot-header">
-              <span class="wuyi-slot-title">🎂蛋糕(截圖)</span>
-              <div class="wuyi-slot-actions">
-                <button type="button" class="wuyi-btn-add-slot" data-group="cake" title="多加一個蛋糕款式截圖空格">新增</button>
-                <button type="button" class="wuyi-btn-clear-slot" data-group="cake" id="btnClearCake">清除</button>
+          <!-- 🎂 蛋糕容器 -->
+          <div id="wuyiCakeGroupsContainer">
+            <div class="wuyi-order-group-card" data-group-type="cake" data-group-index="0" id="cakeGroup_0">
+              <!-- 2. 🎂蛋糕(截圖) -->
+              <div class="wuyi-img-section-slot">
+                <div class="wuyi-slot-header">
+                  <span class="wuyi-slot-title">🎂蛋糕(截圖)</span>
+                  <div class="wuyi-slot-actions">
+                    <button type="button" class="wuyi-btn-add-slot" data-group="cake" title="多加一個蛋糕款式截圖空格">新增</button>
+                    <button type="button" class="wuyi-btn-clear-slot" data-group="cake" id="btnClearCake">清除</button>
+                  </div>
+                </div>
+                <div class="wuyi-boxes-row" id="rowCake">
+                  <div class="wuyi-box-dropzone" id="boxCake0" title="可拖曳圖片至此，或點擊選取檔案">
+                    <div class="wuyi-box-placeholder">+ 款式1</div>
+                  </div>
+                  <div class="wuyi-box-dropzone" id="boxCake1" title="可拖曳圖片至此，或點擊選取檔案">
+                    <div class="wuyi-box-placeholder">+ 款式2</div>
+                  </div>
+                  <div class="wuyi-box-dropzone" id="boxCake2" title="可拖曳圖片至此，或點擊選取檔案">
+                    <div class="wuyi-box-placeholder">+ 款式3</div>
+                  </div>
+                </div>
               </div>
-            </div>
-            <div class="wuyi-boxes-row" id="rowCake">
-              <div class="wuyi-box-dropzone" id="boxCake0" title="可拖曳圖片至此，或點擊選取檔案">
-                <div class="wuyi-box-placeholder">+ 款式1</div>
+
+              <!-- 3. 🕯️蠟燭(截圖) -->
+              <div class="wuyi-img-section-slot">
+                <div class="wuyi-slot-header">
+                  <span class="wuyi-slot-title">🕯️蠟燭(截圖)</span>
+                  <div class="wuyi-slot-actions">
+                    <button type="button" class="wuyi-btn-add-slot" data-group="addon" title="多加一個蠟燭配件截圖空格">新增</button>
+                    <button type="button" class="wuyi-btn-clear-slot" data-group="addon" id="btnClearAddon">清除</button>
+                  </div>
+                </div>
+                <div class="wuyi-boxes-row" id="rowAddon">
+                  <div class="wuyi-box-dropzone" id="boxAddon0" title="可拖曳圖片至此，或點擊選取檔案">
+                    <div class="wuyi-box-placeholder">+ 蠟燭圖</div>
+                  </div>
+                </div>
               </div>
-              <div class="wuyi-box-dropzone" id="boxCake1" title="可拖曳圖片至此，或點擊選取檔案">
-                <div class="wuyi-box-placeholder">+ 款式2</div>
-              </div>
-              <div class="wuyi-box-dropzone" id="boxCake2" title="可拖曳圖片至此，或點擊選取檔案">
-                <div class="wuyi-box-placeholder">+ 款式3</div>
+
+              <!-- 2️⃣ 蛋糕訂單內容 (緊接在蛋糕與蠟燭截圖之後) -->
+              <div class="wuyi-form-group" style="margin-top: -4px;">
+                <div class="wuyi-label-row">
+                  <span class="wuyi-label wuyi-item-label" id="labelCake_0">📝 2️⃣ 蛋糕訂單內容：</span>
+                  <div class="wuyi-btn-inline-group">
+                    <button type="button" class="wuyi-btn-inline-copy btn-copy-item-direct" data-type="cake" data-index="0" id="btnCopyCakeDirect" title="複製純訂單內容">📋 複製訂單</button>
+                    <button type="button" class="wuyi-btn-inline-copy wuyi-btn-copy-pricing" id="btnCopyOrderWithPricing" title="複製訂單文字與金額明細">📋 訂單+金額</button>
+                  </div>
+                </div>
+                <textarea class="wuyi-textarea txt-order-item" data-type="cake" data-index="0" id="txtCakeOrder" rows="7" placeholder="點擊一鍵抓取自動帶入蛋糕與取貨資訊，無蛋糕則填寫「無」..."></textarea>
               </div>
             </div>
           </div>
 
-          <!-- 3. 🕯️蠟燭(截圖) -->
-          <div class="wuyi-img-section-slot">
-            <div class="wuyi-slot-header">
-              <span class="wuyi-slot-title">🕯️蠟燭(截圖)</span>
-              <div class="wuyi-slot-actions">
-                <button type="button" class="wuyi-btn-add-slot" data-group="addon" title="多加一個蠟燭配件截圖空格">新增</button>
-                <button type="button" class="wuyi-btn-clear-slot" data-group="addon" id="btnClearAddon">清除</button>
-              </div>
-            </div>
-            <div class="wuyi-boxes-row" id="rowAddon">
-              <div class="wuyi-box-dropzone" id="boxAddon0" title="可拖曳圖片至此，或點擊選取檔案">
-                <div class="wuyi-box-placeholder">+ 蠟燭圖</div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 2️⃣ 蛋糕訂單內容 (緊接在蛋糕與蠟燭截圖之後) -->
-          <div class="wuyi-form-group" style="margin-top: -4px;">
-            <div class="wuyi-label-row">
-              <span class="wuyi-label">📝 2️⃣ 蛋糕訂單內容：</span>
-              <button type="button" class="wuyi-btn-inline-copy" id="btnCopyCakeDirect">📋 複製蛋糕</button>
-            </div>
-            <textarea class="wuyi-textarea" id="txtCakeOrder" rows="7" placeholder="點擊一鍵抓取自動帶入蛋糕與取貨資訊，無蛋糕則填寫「無」..."></textarea>
+          <!-- 新增蛋糕按鈕 -->
+          <div class="wuyi-add-group-action-row">
+            <button type="button" class="wuyi-btn-add-group wuyi-btn-add-cake" id="btnAddCakeGroup" title="新增一組蛋糕截圖、蠟燭截圖與蛋糕訂單內容">
+              ➕ 新增蛋糕
+            </button>
           </div>
         </div>
 
@@ -153,6 +180,9 @@
           <input type="text" class="wuyi-input-date-tag" id="inputDateTag" placeholder="例：1102" maxlength="10">
           <button type="button" class="wuyi-btn-add-line-tag" id="btnAddLineTag" title="直接在 LINE 右側客戶資料新增此日期標籤">
             ＋ 新增標籤
+          </button>
+          <button type="button" class="wuyi-btn-view-sheet-date" id="btnViewSheetDate" title="開啟 Google 試算表只檢視此固定日期的全部訂單">
+            🔍 試算表只看此日
           </button>
         </div>
 
@@ -169,13 +199,13 @@
       <!-- 底部快捷動作按鈕 -->
       <div class="wuyi-footer">
         <div class="wuyi-card-copy-row">
-          <button class="wuyi-btn-action wuyi-btn-card-copy" id="btnCopyCard">
-            🖼️ 一鍵複製取貨確認小卡 (直接貼 LINE)
+          <button class="wuyi-btn-action wuyi-btn-card-copy" id="btnCopyCard" title="一鍵複製取貨確認小卡：直接貼小卡至 LINE 給客人確認，並同步上傳至 Google Drive 雲端與寫入 Google 試算表">
+            🖼️ 一鍵複製取貨確認小卡 (貼 LINE ＋ 雲端 ＋ 試算表)
           </button>
-          <button type="button" class="wuyi-btn-quick-msg" id="btnQuickMsgCake" title="按 1 下：傳送蛋糕確認訊息給客人&#10;連按 3 下：編輯自訂訊息內容">
+          <button type="button" class="wuyi-btn-quick-msg" id="btnQuickMsgCake" title="按 1 下：複製蛋糕確認訊息至剪貼簿&#10;連按 3 下：編輯自訂訊息內容">
             🎂
           </button>
-          <button type="button" class="wuyi-btn-quick-msg" id="btnQuickMsgFlower" title="按 1 下：傳送花束確認訊息給客人&#10;連按 3 下：編輯自訂訊息內容">
+          <button type="button" class="wuyi-btn-quick-msg" id="btnQuickMsgFlower" title="按 1 下：複製花束確認訊息至剪貼簿&#10;連按 3 下：編輯自訂訊息內容">
             💐
           </button>
         </div>
@@ -186,9 +216,6 @@
           </button>
           <button class="wuyi-btn-action wuyi-btn-add-note" id="btnAddLineNote" title="自動將訂單內容寫入 LINE 右側記事本">
             📝 ＋ 新增記事本
-          </button>
-          <button class="wuyi-btn-action" id="btnDownloadCard">
-            💾 下載小卡圖檔
           </button>
         </div>
       </div>

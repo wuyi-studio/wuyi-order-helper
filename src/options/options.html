@@ -14,14 +14,23 @@
     </div>
 
     <div class="card">
-      <h2>📊 Google 試算表 Webhook 設定</h2>
+      <h2>📊 Google 試算表與雲端小卡 Webhook 設定</h2>
       <p class="desc">
-        將下單資訊即時同步至 Google 試算表（依年份/月份分頁儲存，並自動對齊 20 項標準核帳欄位）。
+        將下單資訊即時同步至 Google 試算表（依年份/月份分頁儲存，並自動對齊 20 項標準核帳欄位），並自動將確認小卡圖檔上傳至指定的 Google Drive 雲端資料夾，供 Google 行事曆新增說明欄位直接顯示圖片。
       </p>
 
       <div class="form-group">
         <label for="webhookUrl">Google Apps Script Web App 網址：</label>
-        <input type="url" id="webhookUrl" placeholder="https://script.google.com/macros/s/.../exec">
+        <input type="url" id="webhookUrl" placeholder="https://script.google.com/macros/s/AKfycbyWmZqHYc1THus_JRa54ZDsU3rRck4r4snh_7B3mzjjKXrNLIUTWmibCQQloiSXefL_kQ/exec" value="https://script.google.com/macros/s/AKfycbyWmZqHYc1THus_JRa54ZDsU3rRck4r4snh_7B3mzjjKXrNLIUTWmibCQQloiSXefL_kQ/exec">
+      </div>
+
+      <div class="form-group" style="margin-top: 10px;">
+        <label>📁 Google Drive 小卡上傳指定資料夾：</label>
+        <div style="font-size: 13px; color: #475569; word-break: break-all; background: #f8fafc; padding: 8px 10px; border-radius: 6px; border: 1px solid #e2e8f0;">
+          <a href="https://drive.google.com/drive/folders/1aFAvK33ML41x0JgHlCF6WcA6006Emq4J?usp=sharing" target="_blank" style="color: #0284c7; text-decoration: none; font-weight: 600;">
+            📂 點此開啟指定 Google 雲端資料夾 (ID: 1aFAvK33ML41x0JgHlCF6WcA6006Emq4J)
+          </a>
+        </div>
       </div>
 
       <div class="actions">

@@ -52,10 +52,10 @@ const Extractor = {
     // 4. 訂購人 LINE 名稱 (例：訂購人 LINE 名稱：言均、訂購人的 LINE 名稱、LINE 名稱)
     const hasLineName = /(?:訂購人(?:的)?\s*)?(?:LINE|line)\s*名稱/i.test(text);
 
-    // 5. 訂購人姓名 (例：訂購人姓名：陳一二、姓名：陳一二)
-    const hasCustomerName = /訂購人姓名|訂購人\s*姓名/.test(text) || (/(?:訂購人)?姓名\s*[：:]/.test(text) && !/LINE\s*名稱/i.test(text));
+    // 5. 訂購人姓名 (例：訂購人姓名：潘言均、姓名：潘言均)
+    const hasCustomerName = /訂購人姓名|訂購人\s*姓名/.test(text) || /(?:^|\n)\s*(?:訂購人)?姓名\s*[：:]/m.test(text);
 
-    // 6. 訂購人電話 (例：訂購人電話：0988888888、電話：0988888888)
+    // 6. 訂購人電話 (例：訂購人電話：0970411157、電話：0970411157)
     const hasCustomerPhone = /訂購人電話|訂購人\s*電話/.test(text) || /(?:訂購人|聯絡)?電話\s*[：:]/.test(text);
 
     return Boolean(hasPickupDate && hasPickupTime && hasPickupLocation && hasLineName && hasCustomerName && hasCustomerPhone);
@@ -97,9 +97,10 @@ const Extractor = {
    */
   isPricingFormat(text) {
     if (!text || typeof text !== 'string') return false;
-    const hasItemPrice = /(蛋糕|漢堡盒|花束|餐具|蠟燭|保冷|襯紙|提袋|鮮花預算)[\$：:]\s*\d+/.test(text);
-    const hasTotal = /(總共|合計|＝|=)\s*[\$]?\s*\d+/.test(text);
-    return hasItemPrice && hasTotal;
+    const hasTotal = /(?:總共|合計|總計|總額|金額|尾款|＝|=)\s*[\$]?\s*\d+/i.test(text);
+    const hasItemPrice = /(?:蛋糕|漢堡盒|花束|餐具|蠟燭|保冷|保冰|襯紙|提袋|鮮花預算|預算)[\$：:\s]\s*\d+/i.test(text);
+    const hasFormula = /\d+\s*[\+＋]\s*\d+\s*[=＝]\s*\d+/.test(text);
+    return hasTotal || (hasItemPrice && /\d+/.test(text)) || hasFormula;
   },
 
   /**
@@ -456,12 +457,21 @@ const Extractor = {
       const line = lines[i];
       const trimmed = line.trim();
 
-      // 起始判定：例如 蛋糕$790、漢堡盒$760、花束$880、鮮花預算：500
+      // 起始判定：支援 蛋糕$790、漢堡盒$760、花束$880、鮮花預算：500、或直接寫 總共$895、＝1400、純數字等
       if (!capturing) {
-        if (/^(蛋糕|漢堡盒|花束|鮮花預算|預算|商品)[\$：:]\s*\d+/i.test(trimmed) ||
-            /^(蛋糕|漢堡盒|花束|2人餐具|5人餐具|蠟燭|保冷|插牌)/.test(trimmed) && /[\$＝=]\s*\d+/.test(trimmed)) {
+        if (/^(蛋糕|漢堡盒|花束|鮮花預算|預算|商品)[\$：:\s]\s*\d+/i.test(trimmed) ||
+            /^(蛋糕|漢堡盒|花束|2人餐具|5人餐具|蠟燭|保冷|保冰|插牌|襯紙|提袋)/.test(trimmed) && /[\$＝=：:]\s*\d+/.test(trimmed) ||
+            /^(?:總共|合計|總計|總額|金額|尾款|＝|=)[\s:：\$]*\d+/i.test(trimmed) ||
+            /^[\$]?\s*\d{2,6}\s*元?$/.test(trimmed)) {
           capturing = true;
           capturedLines.push(trimmed);
+
+          // 若第一行就直接是總計或純數字
+          const directMatch = trimmed.match(/^(?:總共|合計|總計|總額|金額|尾款|＝|=)[\s:：\$]*(\d+[\d,]*)/i) ||
+                              trimmed.match(/^[\$]?\s*(\d{2,6})\s*元?$/);
+          if (directMatch) {
+            total = parseInt(directMatch[1].replace(/,/g, ''), 10) || 0;
+          }
           continue;
         }
       }
@@ -471,19 +481,51 @@ const Extractor = {
         if (!trimmed) continue; // 略過中間空行
 
         // 結束判定：總共$895、＝1400、=1400、合計...
-        const totalMatch = trimmed.match(/^(總共|合計|＝|=)\s*[\$]?\s*(\d+[\d,]*)/i);
+        const totalMatch = trimmed.match(/^(?:總共|合計|總計|總額|金額|尾款|＝|=)[\s:：\$]*(\d+[\d,]*)/i);
         if (totalMatch) {
           capturedLines.push(trimmed);
-          total = parseInt(totalMatch[2].replace(/,/g, ''), 10) || 0;
+          total = parseInt(totalMatch[1].replace(/,/g, ''), 10) || 0;
           break; // 捕獲完畢
         }
 
         // 若是算式、加購、配件行
-        if (/[\$：:]\s*\d+/.test(trimmed) || /加購|餐具|蠟燭|保冷|襯紙|提袋|插牌/.test(trimmed)) {
+        if (/[\$：:\s]\s*\d+/.test(trimmed) || /加購|餐具|蠟燭|保冷|保冰|襯紙|提袋|插牌/.test(trimmed)) {
           capturedLines.push(trimmed);
         } else {
           // 非金額內容，若尚未到總共但已沒有金額行，則終止
           break;
+        }
+      }
+    }
+
+    // 備援判定：若尚未擷取到 total，對整段文字進行綜合金額推算
+    if (!total) {
+      const allText = capturedLines.length > 0 ? capturedLines.join('\n') : text;
+      // 1. 尋找 總共/合計/總計/＝
+      const mTot = allText.match(/(?:總共|合計|總計|總額|金額|尾款|＝|=)[\s:：\$]*([0-9,]+)/i);
+      if (mTot) {
+        total = parseInt(mTot[1].replace(/,/g, ''), 10) || 0;
+      }
+      // 2. 若為單一純數字行
+      if (!total) {
+        const mPure = allText.trim().match(/^[\$]?\s*([0-9,]+)\s*元?$/);
+        if (mPure) {
+          total = parseInt(mPure[1].replace(/,/g, ''), 10) || 0;
+        }
+      }
+      // 3. 多分項加總
+      if (!total && capturedLines.length > 0) {
+        let sum = 0;
+        let count = 0;
+        capturedLines.forEach(l => {
+          const m = l.match(/[\$：:]\s*([0-9,]+)/);
+          if (m) {
+            sum += parseInt(m[1].replace(/,/g, ''), 10) || 0;
+            count++;
+          }
+        });
+        if (count > 0 && sum > 0) {
+          total = sum;
         }
       }
     }

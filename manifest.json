@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "梧藝 WUYI 下單小幫手",
-  "version": "1.0.1",
+  "version": "1.0.3",
   "description": "梧藝 WUYI LINE 官方帳號客服下單小幫手 - 一鍵抓取訂單文字、合成取貨確認小卡、格式化備忘錄與試算表同步",
   "icons": {
     "16": "src/assets/icons/icon16.png",
@@ -20,17 +20,27 @@
     "activeTab",
     "storage",
     "clipboardWrite",
+    "clipboardRead",
     "scripting",
-    "downloads"
+    "downloads",
+    "declarativeNetRequest"
   ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "cors_rules",
+        "enabled": true,
+        "path": "rules.json"
+      }
+    ]
+  },
   "host_permissions": [
-    "<all_urls>",
     "https://*.line.biz/*",
-    "https://chat-content.line.biz/*",
     "https://chat.line.biz/*",
     "https://manager.line.biz/*",
     "https://*.line-scdn.net/*",
     "https://*.line.me/*",
+    "https://calendar.google.com/*",
     "https://*.googleusercontent.com/*",
     "https://lh3.googleusercontent.com/*",
     "https://lh5.googleusercontent.com/*",
@@ -55,6 +65,18 @@
         "src/content/content.css"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://calendar.google.com/*"
+      ],
+      "js": [
+        "src/calendar/calendar-viewer.js"
+      ],
+      "css": [
+        "src/calendar/calendar-viewer.css"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "web_accessible_resources": [
@@ -62,11 +84,13 @@
       "resources": [
         "src/content/*",
         "src/popup/*",
-        "src/assets/*"
+        "src/assets/*",
+        "src/calendar/*"
       ],
       "matches": [
         "https://chat.line.biz/*",
-        "https://manager.line.biz/*"
+        "https://manager.line.biz/*",
+        "https://calendar.google.com/*"
       ]
     }
   ],

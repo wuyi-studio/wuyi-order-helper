@@ -30,12 +30,13 @@ const CardRenderer = {
       flowerText = (options.flowerText || '').trim();
       cakeText = (options.cakeText || '').trim();
     } else {
+      const Ext = (typeof window !== 'undefined' && window.Extractor) || (typeof globalThis !== 'undefined' && globalThis.Extractor) || (typeof Extractor !== 'undefined' ? Extractor : null);
       let raw = (options.rawText || (orderState && orderState.rawText) || '').trim();
-      if (!raw && orderState && window.Extractor) {
-        raw = window.Extractor.formatRawOrder(orderState);
+      if (!raw && orderState && Ext) {
+        raw = Ext.formatRawOrder(orderState);
       }
-      if (window.Extractor && window.Extractor.splitOrderText) {
-        const split = window.Extractor.splitOrderText(raw);
+      if (Ext && Ext.splitOrderText) {
+        const split = Ext.splitOrderText(raw);
         flowerText = split.flowerText;
         cakeText = split.cakeText;
       } else {
@@ -52,39 +53,100 @@ const CardRenderer = {
     let cakeImgs = (options.cakeImages || (options.cakeImage ? [options.cakeImage] : [])).filter(Boolean);
     let addonImgs = (Array.isArray(options.addonImages) ? options.addonImages : (Array.isArray(options.addonImage) ? options.addonImage : (options.addonImage ? [options.addonImage] : []))).filter(Boolean);
 
-    // 預載圖片物件
-    const loadedFlower = await this._loadImages(flowerImgs);
-    const loadedCake = await this._loadImages(cakeImgs);
-    const loadedAddon = await this._loadImages(addonImgs);
+    // 預載圖片物件 (全平行非同步加速載入，大幅縮短小卡合成等待時間)
+    const [loadedFlower, loadedCake, loadedAddon] = await Promise.all([
+      this._loadImages(flowerImgs),
+      this._loadImages(cakeImgs),
+      this._loadImages(addonImgs)
+    ]);
 
     // 3. 畫布版面尺寸設定
     const W = 580;
     const paddingX = 36;
     const contentW = W - paddingX * 2;
-    const fontMain = '500 18px -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif';
-    const fontBold = 'bold 18px -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif';
-    const fontSection = 'bold 20px -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif';
+    const fontMain = '400 18px -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif';
+    const fontBold = '400 18px -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif';
+    const fontSection = '400 20px -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif';
     const lineHeight = 30;
     const emptyLineSpacing = 14;
+    const NUM_EMOJIS = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟'];
+
+    const measureCtx = canvas.getContext('2d');
+    const calcImageBlockHeight = (count) => {
+      if (count === 1) return 230 + 18;
+      if (count === 2) return 190 + 18;
+      const rows = Math.ceil(count / 3);
+      return rows * 150 + Math.max(0, rows - 1) * 10 + 18;
+    };
+
+    // 建立標準化項目清單 (支援多花單與多蛋糕，分別編號 1️⃣, 2️⃣, 3️⃣, 4️⃣...)
+    const items = [];
+    if (Array.isArray(options.items) && options.items.length > 0) {
+      for (const it of options.items) {
+        const rawImgs = Array.isArray(it.images) ? it.images.filter(Boolean) : (it.image ? [it.image] : []);
+        const rawAddon = Array.isArray(it.addonImages) ? it.addonImages.filter(Boolean) : (it.addonImage ? [it.addonImage] : []);
+        const [lImgs, lAddon] = await Promise.all([
+          this._loadImages(rawImgs),
+          this._loadImages(rawAddon)
+        ]);
+        items.push({
+          type: it.type || 'cake',
+          text: (it.text || '').trim(),
+          images: lImgs,
+          addonImages: lAddon
+        });
+      }
+    } else {
+      if (hasFlower) {
+        items.push({
+          type: 'flower',
+          text: flowerText,
+          images: loadedFlower
+        });
+      }
+      if (hasCake) {
+        items.push({
+          type: 'cake',
+          text: cakeText,
+          images: loadedCake,
+          addonImages: loadedAddon
+        });
+      }
+    }
 
     // 預先測量總高度並規劃圖文排列
     let totalH = 40; // 頂部留白
     const plan = [];
 
-    // 1️⃣ 花束區塊圖文排列
-    if (hasFlower) {
-      const flowerLines = flowerText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
-      let placedFlowerImgs = false;
+    const activeItems = items.filter(it => (it.text && it.text !== '無') || (it.images && it.images.length > 0) || (it.addonImages && it.addonImages.length > 0));
+
+    activeItems.forEach((item, itemIdx) => {
+      const numEmoji = NUM_EMOJIS[itemIdx] || `${itemIdx + 1}️⃣`;
+      const isFlower = item.type === 'flower';
+      const itemImgs = item.images || [];
+      const itemAddons = item.addonImages || [];
+      const allImgs = isFlower ? itemImgs : [...itemImgs, ...itemAddons];
+      const lines = (item.text || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+
+      if (itemIdx > 0) {
+        plan.push({ type: 'empty', height: 22 });
+        totalH += 22;
+      }
+
+      let placedImages = false;
       let startIdx = 0;
 
-      if (flowerLines[0] && flowerLines[0].trim() === '加單') {
+      if (lines[0] && lines[0].trim() === '加單') {
         plan.push({ type: 'tag_jiadan', height: 34 });
         totalH += 34;
         startIdx = 1;
       }
 
-      for (let i = startIdx; i < flowerLines.length; i++) {
-        const line = flowerLines[i];
+      const defaultHeader = `${numEmoji} ${isFlower ? '💐精緻包裝花束' : '🎂客製化蛋糕'}`;
+      let hasHeader = false;
+
+      for (let i = startIdx; i < lines.length; i++) {
+        const line = lines[i];
         const trimmed = line.trim();
 
         if (!trimmed) {
@@ -93,134 +155,79 @@ const CardRenderer = {
           continue;
         }
 
-        if (/^1️⃣/.test(trimmed)) {
-          plan.push({ type: 'section_header', text: trimmed, height: lineHeight + 6 });
+        // 序號或標題列
+        if (/^[1-9🔟]️⃣/.test(trimmed) || (isFlower && /💐.*花束.*💐|花束/.test(trimmed) && !/色系|預算|襯紙|提袋/.test(trimmed)) || (!isFlower && /^(🎂|客製化蛋糕|蛋糕款)/.test(trimmed))) {
+          hasHeader = true;
+          const cleanTitle = trimmed.replace(/^[1-9🔟]️⃣\s*/, '').trim();
+          const headerText = `${numEmoji} ${cleanTitle}`;
+          const wrappedHeader = this._wrapText(measureCtx, headerText, contentW, fontSection);
+          wrappedHeader.forEach((wLine, wIdx) => {
+            const h = wIdx === wrappedHeader.length - 1 ? lineHeight + 6 : lineHeight;
+            plan.push({ type: 'section_header', text: wLine, height: h });
+            totalH += h;
+          });
+
+          if (allImgs.length > 0 && !placedImages) {
+            const blockH = calcImageBlockHeight(allImgs.length);
+            plan.push({ type: 'images', images: allImgs, height: blockH });
+            totalH += blockH;
+            placedImages = true;
+          }
+          continue;
+        }
+
+        // 若尚未輸出標題，於第一行前自動補上帶序號標題
+        if (!hasHeader && i === startIdx) {
+          plan.push({ type: 'section_header', text: defaultHeader, height: lineHeight + 6 });
           totalH += lineHeight + 6;
-          if (loadedFlower.length > 0 && !placedFlowerImgs) {
-            const imgH = loadedFlower.length > 1 ? 190 : 230;
-            plan.push({ type: 'images', images: loadedFlower, height: imgH + 18 });
-            totalH += imgH + 18;
-            placedFlowerImgs = true;
-          }
-          continue;
-        }
+          hasHeader = true;
 
-        if (/💐.*花束.*💐|花束/.test(trimmed) && !/色系|預算|襯紙|提袋/.test(trimmed)) {
-          plan.push({ type: 'flower_header', text: trimmed, height: lineHeight + 6 });
-          totalH += lineHeight + 6;
-          if (loadedFlower.length > 0 && !placedFlowerImgs) {
-            const imgH = loadedFlower.length > 1 ? 190 : 230;
-            plan.push({ type: 'images', images: loadedFlower, height: imgH + 18 });
-            totalH += imgH + 18;
-            placedFlowerImgs = true;
-          }
-          continue;
-        }
-
-        if (loadedFlower.length > 0 && !placedFlowerImgs) {
-          const imgH = loadedFlower.length > 1 ? 190 : 230;
-          plan.push({ type: 'images', images: loadedFlower, height: imgH + 18 });
-          totalH += imgH + 18;
-          placedFlowerImgs = true;
-        }
-
-        plan.push({ type: 'text', text: line, height: lineHeight });
-        totalH += lineHeight;
-      }
-    }
-
-    if (hasFlower && hasCake) {
-      plan.push({ type: 'empty', height: 22 });
-      totalH += 22;
-    }
-
-    // 2️⃣ 蛋糕與蠟燭配件圖文排列
-    if (hasCake) {
-      const cakeLines = cakeText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
-      const cakeHasSec1 = cakeLines.some(l => /^1️⃣/.test(l.trim()));
-      const cakeHasSec2 = cakeLines.some(l => /^2️⃣/.test(l.trim()));
-      let placedCakeSec1 = false;
-      let placedCakeSec2 = false;
-      let placedAllCakeImgs = false;
-      let startIdx = 0;
-
-      if (!hasFlower && cakeLines[0] && cakeLines[0].trim() === '加單') {
-        plan.push({ type: 'tag_jiadan', height: 34 });
-        totalH += 34;
-        startIdx = 1;
-      }
-
-      for (let i = startIdx; i < cakeLines.length; i++) {
-        const line = cakeLines[i];
-        const trimmed = line.trim();
-
-        if (!trimmed) {
-          plan.push({ type: 'empty', height: emptyLineSpacing });
-          totalH += emptyLineSpacing;
-          continue;
-        }
-
-        // 雙蛋糕情況：1️⃣ 放置蛋糕款式1
-        if (/^1️⃣/.test(trimmed) && cakeHasSec1 && cakeHasSec2) {
-          plan.push({ type: 'section_header', text: trimmed, height: lineHeight + 6 });
-          totalH += lineHeight + 6;
-          if (loadedCake[0] && !placedCakeSec1) {
-            plan.push({ type: 'images', images: [loadedCake[0]], height: 230 + 16 });
-            totalH += 230 + 16;
-            placedCakeSec1 = true;
-          }
-          continue;
-        }
-
-        // 2️⃣ 段落標題：放置蛋糕款式2 (若有蠟燭配件則並排)
-        if (/^2️⃣/.test(trimmed)) {
-          plan.push({ type: 'section_header', text: trimmed, height: lineHeight + 6 });
-          totalH += lineHeight + 6;
-
-          const sec2Imgs = [];
-          if (cakeHasSec1 && loadedCake[1]) {
-            sec2Imgs.push(loadedCake[1]);
-            if (loadedAddon.length > 0) sec2Imgs.push(...loadedAddon);
-          } else if (loadedCake.length > 0 || loadedAddon.length > 0) {
-            sec2Imgs.push(...loadedCake, ...loadedAddon);
-          }
-
-          if (sec2Imgs.length > 0 && !placedCakeSec2) {
-            const imgH = sec2Imgs.length > 1 ? 190 : 230;
-            plan.push({ type: 'images', images: sec2Imgs, height: imgH + 18 });
-            totalH += imgH + 18;
-            placedCakeSec2 = true;
-            placedAllCakeImgs = true;
-          }
-          continue;
-        }
-
-        // 單蛋糕或其他情況：在圖款或第一行前置入蛋糕與蠟燭圖片
-        if (!cakeHasSec1 && !cakeHasSec2 && !placedAllCakeImgs) {
-          const allImgs = [...loadedCake, ...loadedAddon];
-          if (allImgs.length > 0) {
-            const imgH = allImgs.length > 1 ? 190 : 230;
-            plan.push({ type: 'images', images: allImgs, height: imgH + 18 });
-            totalH += imgH + 18;
-            placedAllCakeImgs = true;
+          if (allImgs.length > 0 && !placedImages) {
+            const blockH = calcImageBlockHeight(allImgs.length);
+            plan.push({ type: 'images', images: allImgs, height: blockH });
+            totalH += blockH;
+            placedImages = true;
           }
         }
 
-        // 需加購/加購 (粉紫色螢光底框，如附圖 1、2、3)
+        if (allImgs.length > 0 && !placedImages) {
+          const blockH = calcImageBlockHeight(allImgs.length);
+          plan.push({ type: 'images', images: allImgs, height: blockH });
+          totalH += blockH;
+          placedImages = true;
+        }
+
+        // 需加購/加購高亮
         if (/^(需加購|加購)[：:]/i.test(trimmed)) {
-          plan.push({ type: 'highlight_addon', text: trimmed, height: lineHeight + 12 });
-          totalH += lineHeight + 12;
+          const wrappedAddon = this._wrapText(measureCtx, trimmed, contentW - 16, fontBold);
+          wrappedAddon.forEach((wLine) => {
+            plan.push({ type: 'highlight_addon', text: wLine, height: lineHeight + 10 });
+            totalH += lineHeight + 10;
+          });
           continue;
         }
 
-        // 一般文字行
-        plan.push({ type: 'text', text: line, height: lineHeight });
-        totalH += lineHeight;
+        const wrappedLines = this._wrapText(measureCtx, line, contentW, fontMain);
+        wrappedLines.forEach((wLine) => {
+          plan.push({ type: 'text', text: wLine, height: lineHeight });
+          totalH += lineHeight;
+        });
       }
-    }
 
-    if (!hasFlower && !hasCake) {
-      plan.push({ type: 'text', text: '預約取貨確認單\n(尚無訂單內容)', height: lineHeight * 2 });
+      if (!placedImages && allImgs.length > 0) {
+        if (!hasHeader) {
+          plan.push({ type: 'section_header', text: defaultHeader, height: lineHeight + 6 });
+          totalH += lineHeight + 6;
+        }
+        const blockH = calcImageBlockHeight(allImgs.length);
+        plan.push({ type: 'images', images: allImgs, height: blockH });
+        totalH += blockH;
+      }
+    });
+
+    if (activeItems.length === 0) {
+      plan.push({ type: 'text', text: '預約取貨確認單', height: lineHeight });
+      plan.push({ type: 'text', text: '(尚無訂單內容)', height: lineHeight });
       totalH += lineHeight * 2;
     }
 
@@ -230,11 +237,15 @@ const CardRenderer = {
     const scale = 2;
     canvas.width = W * scale;
     canvas.height = totalH * scale;
-    canvas.style.width = W + 'px';
-    canvas.style.height = totalH + 'px';
+    if (canvas.style) {
+      canvas.style.width = W + 'px';
+      canvas.style.height = totalH + 'px';
+    }
 
     const ctx = canvas.getContext('2d');
-    ctx.scale(scale, scale);
+    if (typeof ctx.scale === 'function') {
+      ctx.scale(scale, scale);
+    }
 
     // 繪製純白背景
     ctx.fillStyle = '#FFFFFF';
@@ -255,7 +266,7 @@ const CardRenderer = {
       if (item.type === 'tag_jiadan') {
         this._drawRoundRect(ctx, paddingX, curY, 48, 24, 4, '#fce7f3');
         ctx.fillStyle = '#e11d48';
-        ctx.font = 'bold 13px -apple-system, BlinkMacSystemFont, "PingFang TC", sans-serif';
+        ctx.font = '400 13px -apple-system, BlinkMacSystemFont, "PingFang TC", sans-serif';
         ctx.fillText('加單', paddingX + 11, curY + 12);
         curY += item.height;
         continue;
@@ -279,7 +290,7 @@ const CardRenderer = {
         continue;
       }
 
-      // 圖片繪製 (截圖圖框對應圖片：單圖、雙圖並排或多圖網格)
+      // 圖片繪製 (截圖圖框對應圖片：單圖、雙圖並排或多圖網格，每列最多 3 張)
       if (item.type === 'images') {
         const imgs = item.images;
         if (imgs.length === 1) {
@@ -297,12 +308,14 @@ const CardRenderer = {
           this._drawPhoto(ctx, imgs[1], paddingX + imgW + gap, curY, imgW, imgH);
           curY += item.height;
         } else if (imgs.length >= 3) {
-          // 三張或多張圖
+          // 三張或多張圖 (每列 3 張，超過自動換列)
           const imgW = 150;
           const imgH = 150;
           const gap = 10;
           imgs.forEach((img, idx) => {
-            this._drawPhoto(ctx, img, paddingX + idx * (imgW + gap), curY, imgW, imgH);
+            const col = idx % 3;
+            const row = Math.floor(idx / 3);
+            this._drawPhoto(ctx, img, paddingX + col * (imgW + gap), curY + row * (imgH + gap), imgW, imgH);
           });
           curY += item.height;
         }
@@ -326,7 +339,6 @@ const CardRenderer = {
       // 一般文字行
       if (item.type === 'text') {
         const trimmed = item.text.trim();
-        // 關鍵欄位加粗或標題
         if (/^(圖款|蛋糕尺寸|蛋糕口味|取貨日期|取貨時間|自取地點|訂購人)/.test(trimmed)) {
           ctx.font = fontMain;
           ctx.fillStyle = '#1e293b';
@@ -341,6 +353,30 @@ const CardRenderer = {
     }
 
     return canvas;
+  },
+
+  /**
+   * 依畫布寬度自動換行文字測量
+   */
+  _wrapText(ctx, text, maxWidth, font) {
+    if (!text) return [''];
+    if (!ctx || typeof ctx.measureText !== 'function') return [text];
+    if (font) ctx.font = font;
+    if (ctx.measureText(text).width <= maxWidth) return [text];
+
+    const lines = [];
+    let current = '';
+    for (const ch of Array.from(text)) {
+      const test = current + ch;
+      if (current && ctx.measureText(test).width > maxWidth) {
+        lines.push(current);
+        current = ch;
+      } else {
+        current = test;
+      }
+    }
+    if (current) lines.push(current);
+    return lines.length > 0 ? lines : [text];
   },
 
   /**
@@ -365,20 +401,36 @@ const CardRenderer = {
   },
 
   /**
-   * 載入多張圖片為 Image 物件 (帶 crossOrigin 且預先轉為 dataUrl，絕不 taint canvas)
+   * 載入多張圖片為 Image 物件 (帶 crossOrigin 且預先轉為 dataUrl，記憶體快取加速)
    */
   async _loadImages(imgUrls) {
     if (typeof Image === 'undefined') return [];
+    if (!this._imageCache) {
+      this._imageCache = new Map();
+    }
     const safeUrls = await this.ensureDataUrls(imgUrls);
     const promises = safeUrls.map(url => {
       if (!url) return Promise.resolve(null);
+      if (this._imageCache.has(url)) {
+        return Promise.resolve(this._imageCache.get(url));
+      }
       return new Promise((resolve) => {
         const img = new Image();
         img.crossOrigin = 'anonymous';
-        img.onload = () => resolve(img);
+        img.onload = () => {
+          if (this._imageCache.size > 80) {
+            const firstKey = this._imageCache.keys().next().value;
+            this._imageCache.delete(firstKey);
+          }
+          this._imageCache.set(url, img);
+          resolve(img);
+        };
         img.onerror = () => {
           const fallback = new Image();
-          fallback.onload = () => resolve(fallback);
+          fallback.onload = () => {
+            this._imageCache.set(url, fallback);
+            resolve(fallback);
+          };
           fallback.onerror = () => resolve(null);
           fallback.src = url;
         };
@@ -442,25 +494,29 @@ const CardRenderer = {
    * 繪製圓角矩形
    */
   _drawRoundRect(ctx, x, y, w, h, r, fillColor, strokeColor, strokeWidth) {
-    ctx.save();
+    if (typeof ctx.save === 'function') ctx.save();
+    if (fillColor) {
+      ctx.fillStyle = fillColor;
+    }
     ctx.beginPath();
     if (typeof ctx.roundRect === 'function') {
       ctx.roundRect(x, y, w, h, r);
     } else {
       ctx.moveTo(x + r, y);
       ctx.lineTo(x + w - r, y);
-      ctx.arcTo(x + w, y, x + w, y + r, r);
-      ctx.lineTo(x + w, y + h - r);
-      ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
-      ctx.lineTo(x + r, y + h);
-      ctx.arcTo(x, y + h, x, y + h - r, r);
-      ctx.lineTo(x, y + r);
-      ctx.arcTo(x, y, x + r, y, r);
+      if (typeof ctx.arcTo === 'function') {
+        ctx.arcTo(x + w, y, x + w, y + r, r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+        ctx.lineTo(x + r, y + h);
+        ctx.arcTo(x, y + h, x, y + h - r, r);
+        ctx.lineTo(x, y + r);
+        ctx.arcTo(x, y, x + r, y, r);
+      }
     }
     ctx.closePath();
 
     if (fillColor) {
-      ctx.fillStyle = fillColor;
       ctx.fill();
     }
     if (strokeColor) {
@@ -468,7 +524,7 @@ const CardRenderer = {
       ctx.lineWidth = strokeWidth || 1;
       ctx.stroke();
     }
-    ctx.restore();
+    if (typeof ctx.restore === 'function') ctx.restore();
   },
 
   /**
@@ -530,12 +586,48 @@ const CardRenderer = {
   /**
    * 生成備忘錄格式 HTML (圖片加原生可編輯文字，格式完全等同「一鍵複製確認小卡」)
    */
-  buildRichNotesHtml({ flowerText = '', cakeText = '', flowerImages = [], cakeImages = [], addonImages = [] }) {
-    const hasFlower = Boolean(flowerText && flowerText !== '無');
-    const hasCake = Boolean(cakeText && cakeText !== '無');
-    const fImgs = (flowerImages || []).filter(Boolean);
-    const cImgs = (cakeImages || []).filter(Boolean);
-    const aImgs = (addonImages || []).filter(Boolean);
+  buildRichNotesHtml(options = {}) {
+    let flowerText = options.flowerText || '';
+    let cakeText = options.cakeText || '';
+    let pricingText = options.pricingText || '';
+    let flowerImages = options.flowerImages || [];
+    let cakeImages = options.cakeImages || [];
+    let addonImages = options.addonImages || [];
+
+    const cleanPricing = (pricingText || '').trim();
+    const hasPricing = Boolean(cleanPricing);
+    const NUM_EMOJIS = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟'];
+
+    // 建立標準化項目清單 (支援多花單與多蛋糕，分別編號 1️⃣, 2️⃣, 3️⃣, 4️⃣...)
+    const items = [];
+    if (Array.isArray(options.items) && options.items.length > 0) {
+      options.items.forEach(it => {
+        items.push({
+          type: it.type || 'cake',
+          text: (it.text || '').trim(),
+          images: Array.isArray(it.images) ? it.images.filter(Boolean) : (it.image ? [it.image] : []),
+          addonImages: Array.isArray(it.addonImages) ? it.addonImages.filter(Boolean) : (it.addonImage ? [it.addonImage] : [])
+        });
+      });
+    } else {
+      const hasFlower = Boolean(flowerText && flowerText !== '無');
+      const hasCake = Boolean(cakeText && cakeText !== '無');
+      if (hasFlower) {
+        items.push({
+          type: 'flower',
+          text: flowerText.trim(),
+          images: (flowerImages || []).filter(Boolean)
+        });
+      }
+      if (hasCake) {
+        items.push({
+          type: 'cake',
+          text: cakeText.trim(),
+          images: (cakeImages || []).filter(Boolean),
+          addonImages: (addonImages || []).filter(Boolean)
+        });
+      }
+    }
 
     const htmlSections = [];
     const plainSections = [];
@@ -566,130 +658,133 @@ const CardRenderer = {
       if (!trimmed) return '<p style="margin: 6px 0; font-size: 15px; line-height: 1.5;">&nbsp;</p>';
 
       if (trimmed === '加單') {
-        return `<p style="margin: 4px 0; font-size: 14px; line-height: 1.5;"><span style="background-color: #fce7f3; color: #e11d48; font-weight: bold;">加單</span></p>`;
+        return `<p style="margin: 4px 0; font-size: 14px; line-height: 1.5;"><span style="background-color: #fce7f3; color: #e11d48;">加單</span></p>`;
       }
 
       // 需加購/加購：粉紫色螢光底色
       if (/^(需加購|加購)[：:]/i.test(trimmed)) {
-        return `<p style="margin: 5px 0; font-size: 15px; line-height: 1.5;"><span style="background-color: #fae8ff; color: #9333ea; font-weight: bold;">${escapeHtml(line)}</span></p>`;
+        return `<p style="margin: 5px 0; font-size: 15px; line-height: 1.5;"><span style="background-color: #fae8ff; color: #9333ea;">${escapeHtml(line)}</span></p>`;
       }
 
-      // 序號標題 (1️⃣, 2️⃣)
-      if (/^(1️⃣|2️⃣)/.test(trimmed)) {
-        return `<p style="margin: 8px 0 4px 0; font-size: 17px; font-weight: bold; line-height: 1.5; color: #1e293b;"><b>${escapeHtml(line)}</b></p>`;
+      // 序號標題 (1️⃣, 2️⃣, 3️⃣, 4️⃣)
+      if (/^[1-9🔟]️⃣/.test(trimmed)) {
+        return `<p style="margin: 8px 0 4px 0; font-size: 17px; line-height: 1.5; color: #1e293b;">${escapeHtml(line)}</p>`;
       }
 
       // 花束標題
       if (/💐.*花束.*💐|花束/.test(trimmed) && !/色系|預算|襯紙|提袋/.test(trimmed)) {
-        return `<p style="margin: 6px 0 4px 0; font-size: 16px; font-weight: bold; line-height: 1.5; color: #0f172a;"><b>${escapeHtml(line)}</b></p>`;
+        return `<p style="margin: 6px 0 4px 0; font-size: 16px; line-height: 1.5; color: #0f172a;">${escapeHtml(line)}</p>`;
       }
 
-      // 重點欄位標題加粗
+      // 重點欄位標題
       if (/^(圖款|蛋糕尺寸|蛋糕口味|取貨日期|取貨時間|自取地點|訂購人)/.test(trimmed)) {
-        return `<p style="margin: 2px 0; font-size: 15px; font-weight: bold; line-height: 1.5; color: #1e293b;"><b>${escapeHtml(line)}</b></p>`;
+        return `<p style="margin: 2px 0; font-size: 15px; line-height: 1.5; color: #1e293b;">${escapeHtml(line)}</p>`;
       }
 
       // 一般訂單文字
       return `<p style="margin: 2px 0; font-size: 15px; line-height: 1.5; color: #334155;">${escapeHtml(line)}</p>`;
     };
 
-    // 1️⃣ 花束部分圖文排列
-    if (hasFlower) {
-      const fLines = flowerText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
-      let placedFImgs = false;
-      let startIdx = 0;
+    const activeItems = items.filter(it => (it.text && it.text !== '無') || (it.images && it.images.length > 0) || (it.addonImages && it.addonImages.length > 0));
 
-      if (fLines[0] && fLines[0].trim() === '加單') {
-        htmlSections.push(formatTextLine(fLines[0]));
-        startIdx = 1;
-      }
+    activeItems.forEach((item, itemIdx) => {
+      const numEmoji = NUM_EMOJIS[itemIdx] || `${itemIdx + 1}️⃣`;
+      const isFlower = item.type === 'flower';
+      const itemImgs = item.images || [];
+      const itemAddons = item.addonImages || [];
+      const allImgs = isFlower ? itemImgs : [...itemImgs, ...itemAddons];
+      const lines = (item.text || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
 
-      for (let i = startIdx; i < fLines.length; i++) {
-        const line = fLines[i];
-        const trimmed = line.trim();
-
-        if (/^1️⃣/.test(trimmed) || (/💐.*花束.*💐|花束/.test(trimmed) && !/色系|預算|襯紙|提袋/.test(trimmed))) {
-          htmlSections.push(formatTextLine(line));
-          if (fImgs.length > 0 && !placedFImgs) {
-            htmlSections.push(renderImageParagraph(fImgs, '花束圖'));
-            placedFImgs = true;
-          }
-          continue;
-        }
-
-        if (fImgs.length > 0 && !placedFImgs) {
-          htmlSections.push(renderImageParagraph(fImgs, '花束圖'));
-          placedFImgs = true;
-        }
-
-        htmlSections.push(formatTextLine(line));
-      }
-
-      plainSections.push(flowerText);
-    }
-
-    // 2️⃣ 蛋糕與蠟燭配件圖文排列
-    if (hasCake) {
-      if (hasFlower) {
+      if (itemIdx > 0) {
         htmlSections.push('<p style="margin: 10px 0;">&nbsp;</p>');
       }
 
-      const cLines = cakeText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
-      const cakeHasSec1 = cLines.some(l => /^1️⃣/.test(l.trim()));
-      const cakeHasSec2 = cLines.some(l => /^2️⃣/.test(l.trim()));
-      let placedCakeSec1 = false;
-      let placedCakeSec2 = false;
-      let placedAllCakeImgs = false;
+      let placedImgs = false;
       let startIdx = 0;
+      let hasHeader = false;
+      const defaultHeader = `${numEmoji} ${isFlower ? '💐精緻包裝花束' : '🎂客製化蛋糕'}`;
+      const itemPlainLines = [];
 
-      if (!hasFlower && cLines[0] && cLines[0].trim() === '加單') {
-        htmlSections.push(formatTextLine(cLines[0]));
+      if (lines[0] && lines[0].trim() === '加單') {
+        htmlSections.push(formatTextLine(lines[0]));
+        itemPlainLines.push(lines[0]);
         startIdx = 1;
       }
 
-      for (let i = startIdx; i < cLines.length; i++) {
-        const line = cLines[i];
+      for (let i = startIdx; i < lines.length; i++) {
+        const line = lines[i];
         const trimmed = line.trim();
 
-        // 雙蛋糕情況：1️⃣ 放置蛋糕款式1
-        if (/^1️⃣/.test(trimmed) && cakeHasSec1 && cakeHasSec2) {
-          htmlSections.push(formatTextLine(line));
-          if (cImgs[0] && !placedCakeSec1) {
-            htmlSections.push(renderImageParagraph([cImgs[0]], '蛋糕款式1'));
-            placedCakeSec1 = true;
+        if (/^[1-9🔟]️⃣/.test(trimmed) || (isFlower && /💐.*花束.*💐|花束/.test(trimmed) && !/色系|預算|襯紙|提袋/.test(trimmed)) || (!isFlower && /^(🎂|客製化蛋糕|蛋糕款)/.test(trimmed))) {
+          hasHeader = true;
+          const cleanTitle = trimmed.replace(/^[1-9🔟]️⃣\s*/, '').trim();
+          const headerText = `${numEmoji} ${cleanTitle}`;
+          htmlSections.push(`<p style="margin: 8px 0 4px 0; font-size: 17px; line-height: 1.5; color: #1e293b;">${escapeHtml(headerText)}</p>`);
+          itemPlainLines.push(headerText);
+
+          if (allImgs.length > 0 && !placedImgs) {
+            htmlSections.push(renderImageParagraph(allImgs, isFlower ? '花束圖' : '蛋糕/配件圖'));
+            placedImgs = true;
           }
           continue;
         }
 
-        // 2️⃣ 段落標題：放置蛋糕款式2 (若有蠟燭配件則並排)
-        if (/^2️⃣/.test(trimmed)) {
-          htmlSections.push(formatTextLine(line));
-          const sec2Imgs = [];
-          if (cakeHasSec1 && cImgs[1]) {
-            sec2Imgs.push(cImgs[1]);
-            if (aImgs.length > 0) sec2Imgs.push(...aImgs);
-          } else if (cImgs.length > 0 || aImgs.length > 0) {
-            sec2Imgs.push(...cImgs, ...aImgs);
+        if (!hasHeader && i === startIdx) {
+          htmlSections.push(`<p style="margin: 8px 0 4px 0; font-size: 17px; line-height: 1.5; color: #1e293b;">${escapeHtml(defaultHeader)}</p>`);
+          itemPlainLines.push(defaultHeader);
+          hasHeader = true;
+
+          if (allImgs.length > 0 && !placedImgs) {
+            htmlSections.push(renderImageParagraph(allImgs, isFlower ? '花束圖' : '蛋糕/配件圖'));
+            placedImgs = true;
           }
-          if (sec2Imgs.length > 0 && !placedCakeSec2) {
-            htmlSections.push(renderImageParagraph(sec2Imgs, '蛋糕/配件圖'));
-            placedCakeSec2 = true;
-            placedAllCakeImgs = true;
-          }
-          continue;
         }
 
-        // 單蛋糕情況：在圖款或開頭放置蛋糕與配件圖
-        if (!placedAllCakeImgs && !cakeHasSec1 && (cImgs.length > 0 || aImgs.length > 0)) {
-          const allImgs = [...cImgs, ...aImgs];
-          htmlSections.push(renderImageParagraph(allImgs, '蛋糕/配件圖'));
-          placedAllCakeImgs = true;
+        if (allImgs.length > 0 && !placedImgs) {
+          htmlSections.push(renderImageParagraph(allImgs, isFlower ? '花束圖' : '蛋糕/配件圖'));
+          placedImgs = true;
         }
 
         htmlSections.push(formatTextLine(line));
+        itemPlainLines.push(line);
       }
 
-      plainSections.push(cakeText);
+      if (!placedImgs && allImgs.length > 0) {
+        if (!hasHeader) {
+          htmlSections.push(`<p style="margin: 8px 0 4px 0; font-size: 17px; line-height: 1.5; color: #1e293b;">${escapeHtml(defaultHeader)}</p>`);
+          itemPlainLines.push(defaultHeader);
+        }
+        htmlSections.push(renderImageParagraph(allImgs, isFlower ? '花束圖' : '蛋糕/配件圖'));
+      }
+
+      plainSections.push(itemPlainLines.join('\n'));
+    });
+
+    // 3️⃣ 金額明細圖文排列 (複製備忘錄格式完整包含金額)
+    if (hasPricing) {
+      if (activeItems.length > 0) {
+        htmlSections.push('<p style="margin: 10px 0;">&nbsp;</p>');
+      }
+
+      const pLines = cleanPricing.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+      for (const pLine of pLines) {
+        const pTrimmed = pLine.trim();
+        if (!pTrimmed) {
+          htmlSections.push('<p style="margin: 4px 0; font-size: 15px; line-height: 1.5;">&nbsp;</p>');
+          continue;
+        }
+
+        // 總額/合計以醒目顏色顯示 (不使用粗體)
+        if (/(總共|合計|總計|訂單總額|尾款|結帳)/i.test(pTrimmed)) {
+          htmlSections.push(`<p style="margin: 4px 0; font-size: 16px; line-height: 1.5; color: #e11d48;">${escapeHtml(pLine)}</p>`);
+        } else if (/(蛋糕|花束|餐具|蠟燭|保冷|襯紙|提袋|費用|金額|預算)/i.test(pTrimmed)) {
+          htmlSections.push(`<p style="margin: 2px 0; font-size: 15px; line-height: 1.5; color: #1e293b;">${escapeHtml(pLine)}</p>`);
+        } else {
+          htmlSections.push(`<p style="margin: 2px 0; font-size: 15px; line-height: 1.5; color: #334155;">${escapeHtml(pLine)}</p>`);
+        }
+      }
+
+      plainSections.push(cleanPricing);
     }
 
     const fullHtml = `
