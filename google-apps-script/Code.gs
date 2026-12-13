@@ -14,6 +14,31 @@
  *      - 各項指標分析 (商品佔比、蛋糕尺寸排行、配件加購率、自取門市分佈)
  */
 
+function doGet(e) {
+  try {
+    var action = (e && e.parameter && e.parameter.action) || "";
+    if (action === "getCalendarEvents") {
+      var calId = (e.parameter.calendarId) || "3270f49615dc743011c0b364d4325f4d373decda693135a144f69917660aa265@group.calendar.google.com";
+      var dateStr = (e.parameter.date) || Utilities.formatDate(new Date(), "Asia/Taipei", "yyyy-MM-dd");
+      var parts = dateStr.split("-");
+      var start = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), 0, 0, 0);
+      var end = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), 23, 59, 59);
+      var cal = CalendarApp.getCalendarById(calId);
+      var events = cal ? cal.getEvents(start, end) : [];
+      var list = events.map(function(ev) {
+        return { title: ev.getTitle(), start: ev.getStartTime().toISOString() };
+      });
+      return ContentService.createTextOutput(JSON.stringify({ status: "success", events: list }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+    return ContentService.createTextOutput(JSON.stringify({ status: "ok" }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ status: "error", message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
 function doPost(e) {
   try {
     var rawData = e.postData.contents;
