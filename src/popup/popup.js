@@ -2408,13 +2408,16 @@ function scrapeLineChatInPage() {
 
   const hasAllOrderRequiredFields = (str) => {
     if (!str || typeof str !== 'string') return false;
-    // 嚴格判定：必須同時具備以下 6 項訂單核心資訊才能選入
-    const hasPickupDate = /(?:取貨|自取)?日期\s*[：:]/.test(str) || /取貨日期|自取日期/.test(str);
-    const hasPickupTime = /(?:取貨|自取)?時間\s*[：:]/.test(str) || /取貨時間|自取時間/.test(str);
-    const hasPickupLocation = /(?:自取|取貨)(?:地點|門市)\s*[：:]/.test(str) || /自取地點|取貨地點/.test(str);
-    const hasLineName = /(?:訂購人(?:的)?\s*)?(?:LINE|line)\s*名稱/i.test(str);
-    const hasCustomerName = /訂購人姓名|訂購人\s*姓名/.test(str) || (/(?:訂購人)?姓名\s*[：:]/.test(str) && !/LINE\s*名稱/i.test(str));
-    const hasCustomerPhone = /訂購人電話|訂購人\s*電話/.test(str) || /(?:訂購人|聯絡)?電話\s*[：:]/.test(str);
+    if (typeof window !== 'undefined' && window.Extractor && typeof window.Extractor.hasAllOrderRequiredFields === 'function') {
+      return window.Extractor.hasAllOrderRequiredFields(str);
+    }
+    // 判定：具備 6 項訂單核心資訊（相容傳統蛋糕/花束單與【WUYI門市花束預訂單】）
+    const hasPickupDate = /(?:取貨|自取|送花|配送|預約)?日期\s*[：:]/.test(str) || /取貨日期|自取日期/.test(str);
+    const hasPickupTime = /(?:取貨|自取|送達|配送)?時間\s*[：:]/.test(str) || /取貨時間|自取時間/.test(str);
+    const hasPickupLocation = /(?:自取|取貨|配送|外送)(?:地點|地址|門市|方式)\s*[：:]/.test(str) || /自取地點|取貨地點|取貨地址/.test(str);
+    const hasLineName = /(?:訂購人(?:的)?\s*)?(?:LINE|line)\s*(?:名稱|暱稱|帳號)/i.test(str);
+    const hasCustomerName = /(?:訂購人|訂購|取貨人|收件人|聯絡人)\s*姓名\s*[：:]?/.test(str) || /(?:^|\n)\s*[•·‧↳\-\*]?\s*(?:訂購人|訂購)?姓名\s*[：:]/m.test(str);
+    const hasCustomerPhone = /(?:訂購人|聯絡|取貨人|收件人)?(?:的)?(?:電話|手機)\s*[：:]/.test(str) || /訂購人電話|聯絡電話/.test(str);
     return Boolean(hasPickupDate && hasPickupTime && hasPickupLocation && hasLineName && hasCustomerName && hasCustomerPhone);
   };
 

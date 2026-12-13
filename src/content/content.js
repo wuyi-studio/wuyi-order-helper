@@ -1033,15 +1033,19 @@
       const text = (el.innerText || '').trim();
       if (!text) continue;
 
-      // 嚴格判定：必須同時具備以下 6 項訂單核心資訊才能選入
-      const hasPickupDate = /(?:取貨|自取)?日期\s*[：:]/.test(text) || /取貨日期|自取日期/.test(text);
-      const hasPickupTime = /(?:取貨|自取)?時間\s*[：:]/.test(text) || /取貨時間|自取時間/.test(text);
-      const hasPickupLocation = /(?:自取|取貨)(?:地點|門市)\s*[：:]/.test(text) || /自取地點|取貨地點/.test(text);
-      const hasLineName = /(?:訂購人(?:的)?\s*)?(?:LINE|line)\s*名稱/i.test(text);
-      const hasCustomerName = /訂購人姓名|訂購人\s*姓名/.test(text) || (/(?:訂購人)?姓名\s*[：:]/.test(text) && !/LINE\s*名稱/i.test(text));
-      const hasCustomerPhone = /訂購人電話|訂購人\s*電話/.test(text) || /(?:訂購人|聯絡)?電話\s*[：:]/.test(text);
-
-      const isOrderValid = Boolean(hasPickupDate && hasPickupTime && hasPickupLocation && hasLineName && hasCustomerName && hasCustomerPhone);
+      // 統一使用 Extractor.hasAllOrderRequiredFields（相容蛋糕單與【WUYI門市花束預訂單】）
+      let isOrderValid = false;
+      if (Ext && typeof Ext.hasAllOrderRequiredFields === 'function') {
+        isOrderValid = Ext.hasAllOrderRequiredFields(text);
+      } else {
+        const hasPickupDate = /(?:取貨|自取|送花|配送|預約)?日期\s*[：:]/.test(text) || /取貨日期|自取日期/.test(text);
+        const hasPickupTime = /(?:取貨|自取|送達|配送)?時間\s*[：:]/.test(text) || /取貨時間|自取時間/.test(text);
+        const hasPickupLocation = /(?:自取|取貨|配送|外送)(?:地點|地址|門市|方式)\s*[：:]/.test(text) || /自取地點|取貨地點|取貨地址/.test(text);
+        const hasLineName = /(?:訂購人(?:的)?\s*)?(?:LINE|line)\s*(?:名稱|暱稱|帳號)/i.test(text);
+        const hasCustomerName = /(?:訂購人|訂購|取貨人|收件人|聯絡人)\s*姓名\s*[：:]?/.test(text) || /(?:^|\n)\s*[•·‧↳\-\*]?\s*(?:訂購人|訂購)?姓名\s*[：:]/m.test(text);
+        const hasCustomerPhone = /(?:訂購人|聯絡|取貨人|收件人)?(?:的)?(?:電話|手機)\s*[：:]/.test(text) || /訂購人電話|聯絡電話/.test(text);
+        isOrderValid = Boolean(hasPickupDate && hasPickupTime && hasPickupLocation && hasLineName && hasCustomerName && hasCustomerPhone);
+      }
 
       if (isOrderValid) {
         matched.push({ el, text });
