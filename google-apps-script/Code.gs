@@ -1418,10 +1418,10 @@ function updateAnalyticsDashboard(ss, forceResize) {
           var row = vals[j];
           var rawDate = row[0];
           var dateFormatted = "";
-          if (rawDate instanceof Date) {
+          if (rawDate instanceof Date && !isNaN(rawDate.getTime())) {
             dateFormatted = Utilities.formatDate(rawDate, "GMT+8", "yyyy-MM-dd");
           } else if (rawDate) {
-            dateFormatted = rawDate.toString().trim();
+            dateFormatted = normalizeDate(rawDate);
           }
 
           allOrders.push({
@@ -1477,9 +1477,28 @@ function updateAnalyticsDashboard(ss, forceResize) {
     cutleryCount: 0,
     candleCount: 0,
     topperCount: 0,
-    // 今日取貨名單
-    todayPickups: []
+    // 月度與週度統計
+    monthlyMap: {},
+    weeklyMap: {}
   };
+
+  function getWeekRangeForDateStr(dateStr) {
+    var m = String(dateStr || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    var dt = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+    var dow = dt.getDay() === 0 ? 7 : dt.getDay(); // 1(Mon) ~ 7(Sun)
+    var mon = new Date(dt.getTime() - (dow - 1) * 24 * 60 * 60 * 1000);
+    var sun = new Date(mon.getTime() + 6 * 24 * 60 * 60 * 1000);
+    var fmt = function(x) {
+      var yy = x.getFullYear();
+      var mm = String(x.getMonth() + 1).padStart(2, "0");
+      var dd = String(x.getDate()).padStart(2, "0");
+      return yy + "-" + mm + "-" + dd;
+    };
+    var monS = fmt(mon);
+    var sunS = fmt(sun);
+    return { key: monS, label: monS + " ~ " + sunS.substring(5) };
+  }
 
   for (var k = 0; k < allOrders.length; k++) {
     var ord = allOrders[k];
@@ -1508,7 +1527,34 @@ function updateAnalyticsDashboard(ss, forceResize) {
     if (d === todayStr) {
       stats.todayOrders++;
       stats.todayRevenue += rev;
-      stats.todayPickups.push(ord);
+    }
+
+    // 月度聚合 (所有有記錄的月份皆納入)
+    if (/^\d{4}-\d{2}/.test(d)) {
+      var ymKey = d.substring(0, 7);
+      if (!stats.monthlyMap[ymKey]) {
+        stats.monthlyMap[ymKey] = { month: ymKey, orders: 0, revenue: 0, cake: 0, flower: 0, combined: 0 };
+      }
+      var mStat = stats.monthlyMap[ymKey];
+      mStat.orders++;
+      mStat.revenue += rev;
+      if (ord.orderType === "蛋糕") mStat.cake++;
+      else if (ord.orderType === "花束") mStat.flower++;
+      else if (ord.orderType === "蛋糕+花束") mStat.combined++;
+    }
+
+    // 週度聚合 (依週一~週日彙整)
+    var wkInfo = getWeekRangeForDateStr(d);
+    if (wkInfo) {
+      if (!stats.weeklyMap[wkInfo.key]) {
+        stats.weeklyMap[wkInfo.key] = { key: wkInfo.key, label: wkInfo.label, orders: 0, revenue: 0, cake: 0, flower: 0, combined: 0 };
+      }
+      var wStat = stats.weeklyMap[wkInfo.key];
+      wStat.orders++;
+      wStat.revenue += rev;
+      if (ord.orderType === "蛋糕") wStat.cake++;
+      else if (ord.orderType === "花束") wStat.flower++;
+      else if (ord.orderType === "蛋糕+花束") wStat.combined++;
     }
 
     // 商品佔比
@@ -1579,30 +1625,95 @@ function updateAnalyticsDashboard(ss, forceResize) {
   ]).setBackground("#FFFFFF");
   dash.getRange("F9:G14").setBorder(true, true, true, true, true, true, "#CBD5E1", SpreadsheetApp.BorderStyle.SOLID);
 
-  // 當日取貨清單即時看板 (A16 開始)
-  dash.getRange("A16:G16").merge().setValue("📋 今日取件即時清單 (" + todayStr + " 共 " + stats.todayOrders + " 筆)").setBackground("#DC2626").setFontColor("#FFFFFF").setFontWeight("bold");
-  var pickupHeaders = ["取件時間", "顧客姓名", "聯絡電話", "LINE名稱", "商品規格", "口味/備註", "訂單金額"];
-  dash.getRange("A17:G17").setValues([pickupHeaders]).setBackground("#FEE2E2").setFontWeight("bold");
+  // 指標分析 3：📅 月度營運分析（有記錄的每個月全部顯示，由新到舊排序，A16 開始）
+  var monthKeys = Object.keys(stats.monthlyMap).sort().reverse();
+  var curRow = 16;
+  dash.getRange(curRow, 1, 1, 7).merge()
+    .setValue("📅 月度營運分析（共 " + monthKeys.length + " 個有記錄月份）")
+    .setBackground("#0284C7").setFontColor("#FFFFFF").setFontWeight("bold");
+  curRow++;
 
-  if (stats.todayPickups.length > 0) {
-    var pRows = [];
-    for (var m = 0; m < stats.todayPickups.length; m++) {
-      var po = stats.todayPickups[m];
-      pRows.push([
-        po.pickupTime || "未定",
-        po.name,
-        po.phone,
-        po.lineName,
-        po.cakeSize || po.flowerSpec || po.orderType,
-        po.cakeFlavor || po.inscription || "",
-        po.totalPrice ? "$" + po.totalPrice : ""
+  var monthHeaders = ["月份", "訂單總數", "月營業額", "平均客單價", "🎂 蛋糕單", "💐 花束單", "🎁 組合單"];
+  dash.getRange(curRow, 1, 1, 7).setValues([monthHeaders]).setBackground("#E0F2FE").setFontWeight("bold");
+  curRow++;
+
+  if (monthKeys.length > 0) {
+    var mRows = [];
+    var sumMOrders = 0;
+    var sumMRev = 0;
+    var sumMCake = 0;
+    var sumMFlower = 0;
+    var sumMComb = 0;
+    for (var mi = 0; mi < monthKeys.length; mi++) {
+      var ms = stats.monthlyMap[monthKeys[mi]];
+      var mAov = ms.orders > 0 ? Math.round(ms.revenue / ms.orders) : 0;
+      sumMOrders += ms.orders;
+      sumMRev += ms.revenue;
+      sumMCake += ms.cake;
+      sumMFlower += ms.flower;
+      sumMComb += ms.combined;
+      mRows.push([
+        ms.month,
+        ms.orders + " 筆",
+        "$" + ms.revenue.toLocaleString(),
+        "$" + mAov.toLocaleString(),
+        ms.cake + " 筆",
+        ms.flower + " 筆",
+        ms.combined + " 筆"
       ]);
     }
-    dash.getRange(18, 1, pRows.length, 7).setValues(pRows).setBackground("#FFFFFF");
-    dash.getRange(16, 1, pRows.length + 2, 7).setBorder(true, true, true, true, true, true, "#CBD5E1", SpreadsheetApp.BorderStyle.SOLID);
+    var sumMAov = sumMOrders > 0 ? Math.round(sumMRev / sumMOrders) : 0;
+    mRows.push([
+      "合計（全部月份）",
+      sumMOrders + " 筆",
+      "$" + sumMRev.toLocaleString(),
+      "$" + sumMAov.toLocaleString(),
+      sumMCake + " 筆",
+      sumMFlower + " 筆",
+      sumMComb + " 筆"
+    ]);
+    dash.getRange(curRow, 1, mRows.length, 7).setValues(mRows).setBackground("#FFFFFF");
+    dash.getRange(curRow + mRows.length - 1, 1, 1, 7).setBackground("#F1F5F9").setFontWeight("bold");
+    dash.getRange(16, 1, mRows.length + 2, 7).setBorder(true, true, true, true, true, true, "#CBD5E1", SpreadsheetApp.BorderStyle.SOLID);
+    curRow += mRows.length + 2;
   } else {
-    dash.getRange("A18:G18").merge().setValue("今日尚無預約取件訂單").setHorizontalAlignment("center").setFontColor("#94A3B8").setBackground("#FFFFFF");
-    dash.getRange("A16:G18").setBorder(true, true, true, true, true, true, "#CBD5E1", SpreadsheetApp.BorderStyle.SOLID);
+    dash.getRange(curRow, 1, 1, 7).merge().setValue("尚無月度訂單紀錄").setHorizontalAlignment("center").setFontColor("#94A3B8").setBackground("#FFFFFF");
+    dash.getRange(16, 1, 3, 7).setBorder(true, true, true, true, true, true, "#CBD5E1", SpreadsheetApp.BorderStyle.SOLID);
+    curRow += 3;
+  }
+
+  // 指標分析 4：📆 週度營運分析（依週一~週日彙整，由新到舊排序）
+  var weekKeys = Object.keys(stats.weeklyMap).sort().reverse();
+  var weekStartRow = curRow;
+  dash.getRange(curRow, 1, 1, 7).merge()
+    .setValue("📆 週度營運分析（共 " + weekKeys.length + " 週紀錄，週一～週日）")
+    .setBackground("#059669").setFontColor("#FFFFFF").setFontWeight("bold");
+  curRow++;
+
+  var weekHeaders = ["週區間 (週一～週日)", "訂單總數", "週營業額", "平均客單價", "🎂 蛋糕單", "💐 花束單", "🎁 組合單"];
+  dash.getRange(curRow, 1, 1, 7).setValues([weekHeaders]).setBackground("#D1FAE5").setFontWeight("bold");
+  curRow++;
+
+  if (weekKeys.length > 0) {
+    var wRows = [];
+    for (var wi = 0; wi < weekKeys.length; wi++) {
+      var ws = stats.weeklyMap[weekKeys[wi]];
+      var wAov = ws.orders > 0 ? Math.round(ws.revenue / ws.orders) : 0;
+      wRows.push([
+        ws.label,
+        ws.orders + " 筆",
+        "$" + ws.revenue.toLocaleString(),
+        "$" + wAov.toLocaleString(),
+        ws.cake + " 筆",
+        ws.flower + " 筆",
+        ws.combined + " 筆"
+      ]);
+    }
+    dash.getRange(curRow, 1, wRows.length, 7).setValues(wRows).setBackground("#FFFFFF");
+    dash.getRange(weekStartRow, 1, wRows.length + 2, 7).setBorder(true, true, true, true, true, true, "#CBD5E1", SpreadsheetApp.BorderStyle.SOLID);
+  } else {
+    dash.getRange(curRow, 1, 1, 7).merge().setValue("尚無週度訂單紀錄").setHorizontalAlignment("center").setFontColor("#94A3B8").setBackground("#FFFFFF");
+    dash.getRange(weekStartRow, 1, 3, 7).setBorder(true, true, true, true, true, true, "#CBD5E1", SpreadsheetApp.BorderStyle.SOLID);
   }
 
   // 僅於首次建立或手動刷新時調整欄寬，避免每次下單觸發 7 次版面重算

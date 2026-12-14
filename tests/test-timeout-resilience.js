@@ -118,7 +118,9 @@ async function runTests() {
     assert.strictEqual(normalizeDate('12/25', dec2026), '2026-12-25', '12/25 in Dec 2026 must normalize to 2026-12-25');
     const jan2027 = new Date(2027, 0, 5); // 2027-01-05
     assert.strictEqual(inferSmartYear(12, jan2027), 2026, 'Dec lookup in Jan 2027 must resolve to 2026');
-    console.log('✅ Test 7 passed: Cross-year 2026->2027 date inference verified');
+    assert.ok(!gas.includes('今日取件即時清單'), 'Code.gs dashboard must remove 今日取件即時清單');
+    assert.ok(gas.includes('月度營運分析') && gas.includes('週度營運分析'), 'Code.gs dashboard must include monthly and weekly analytics');
+    console.log('✅ Test 7 passed: Cross-year 2026->2027 date inference & monthly/weekly dashboard verified');
   }
 
   // 8. Feature #1 (failed-sync retry queue) & Feature #2 (pre-flight validation) in content.js & popup.js
