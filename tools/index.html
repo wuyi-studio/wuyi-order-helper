@@ -4645,16 +4645,29 @@ if (typeof module !== 'undefined' && module.exports) {
         return `${y}-${m}-${d}`;
       }
 
+      function inferSmartYearWeb(monthNum) {
+        const now = new Date();
+        const curY = now.getFullYear();
+        const curM = now.getMonth() + 1;
+        const m = parseInt(monthNum, 10);
+        if (!isNaN(m)) {
+          if (curM >= 10 && m <= 3) return curY + 1;
+          if (curM <= 2 && m >= 10) return curY - 1;
+        }
+        return curY;
+      }
+
       function inferTargetDateForCalendar() {
-        const currentYear = new Date().getFullYear();
         if (batchOrders.length > 0 && batchOrders[0].dateTag && /^\d{4}$/.test(batchOrders[0].dateTag)) {
           const mm = batchOrders[0].dateTag.slice(0, 2);
           const dd = batchOrders[0].dateTag.slice(2, 4);
-          return `${currentYear}-${mm}-${dd}`;
+          return `${inferSmartYearWeb(mm)}-${mm}-${dd}`;
         }
         const dt = fieldDateTag.value.trim();
         if (/^\d{4}$/.test(dt)) {
-          return `${currentYear}-${dt.slice(0, 2)}-${dt.slice(2, 4)}`;
+          const mm = dt.slice(0, 2);
+          const dd = dt.slice(2, 4);
+          return `${inferSmartYearWeb(mm)}-${mm}-${dd}`;
         }
         return getTodayDateString();
       }

@@ -107,6 +107,13 @@
           </button>
         </div>
 
+        <!-- ⚠️ 雲端失敗暫存補傳列 (有失敗單時自動顯示，點一下僅補傳雲端不重貼 LINE) -->
+        <div id="wuyiFailedSyncBar" style="display:none;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;margin:0 0 8px 0;background:#fef2f2;border:1.5px solid #f87171;border-radius:10px;font-size:12px;color:#991b1b;">
+          <span id="wuyiFailedSyncText" style="font-weight:700;flex:1;">⚠️ 有 0 筆雲端未同步</span>
+          <button type="button" id="btnRetryFailedSync" style="padding:3px 9px;border-radius:7px;border:none;background:#dc2626;color:#fff;font-size:11.5px;font-weight:700;cursor:pointer;" title="只補傳試算表與 Drive，不會重複貼小卡到 LINE">🔁 僅補傳雲端</button>
+          <button type="button" id="btnClearFailedSync" style="padding:3px 7px;border-radius:7px;border:1px solid #fca5a5;background:#fff;color:#b91c1c;font-size:11px;cursor:pointer;" title="清除未同步提示">✕</button>
+        </div>
+
         <!-- 圖片與訂單內容管理區 (支援 1️⃣2️⃣3️⃣4️⃣ 多組花單與多組蛋糕動態新增) -->
         <div class="wuyi-images-vertical" id="wuyiImagesVertical">
           <!-- 💐 花單容器 -->
@@ -2818,12 +2825,196 @@
     }
   }
 
+  // ==================== #1 失敗暫存佇列 (僅補傳雲端，不重貼 LINE) ====================
+  const FAILED_SYNC_QUEUE_KEY = 'wuyi_failed_sync_queue';
+  const failedSyncBar = root.querySelector('#wuyiFailedSyncBar');
+  const failedSyncText = root.querySelector('#wuyiFailedSyncText');
+  const btnRetryFailedSync = root.querySelector('#btnRetryFailedSync');
+  const btnClearFailedSync = root.querySelector('#btnClearFailedSync');
+
+  function getFailedSyncQueue() {
+    return new Promise((resolve) => {
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+        chrome.storage.local.get([FAILED_SYNC_QUEUE_KEY], (res) => {
+          const list = (res && Array.isArray(res[FAILED_SYNC_QUEUE_KEY])) ? res[FAILED_SYNC_QUEUE_KEY] : [];
+          resolve(list);
+        });
+      } else {
+        resolve([]);
+      }
+    });
+  }
+
+  function saveFailedSyncQueue(list) {
+    return new Promise((resolve) => {
+      const trimmed = Array.isArray(list) ? list.slice(-10) : [];
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+        chrome.storage.local.set({ [FAILED_SYNC_QUEUE_KEY]: trimmed }, () => {
+          renderFailedSyncBar(trimmed);
+          resolve(trimmed);
+        });
+      } else {
+        renderFailedSyncBar(trimmed);
+        resolve(trimmed);
+      }
+    });
+  }
+
+  async function enqueueFailedSyncItem(item) {
+    const queue = await getFailedSyncQueue();
+    const filtered = queue.filter(q => q.filename !== item.filename);
+    filtered.push(item);
+    await saveFailedSyncQueue(filtered);
+  }
+
+  function renderFailedSyncBar(list) {
+    if (!failedSyncBar || !failedSyncText) return;
+    if (!list || list.length === 0) {
+      failedSyncBar.style.display = 'none';
+      return;
+    }
+    failedSyncBar.style.display = 'flex';
+    const latest = list[list.length - 1];
+    failedSyncText.textContent = `⚠️ 有 ${list.length} 筆雲端未同步（最新：${latest.filename || '訂單'}）`;
+  }
+
+  getFailedSyncQueue().then(renderFailedSyncBar).catch(() => {});
+
+  if (btnClearFailedSync) {
+    btnClearFailedSync.addEventListener('click', async () => {
+      await saveFailedSyncQueue([]);
+      showToast('🗑️ 已清除未同步佇列提示');
+    });
+  }
+
+  if (btnRetryFailedSync) {
+    btnRetryFailedSync.addEventListener('click', async () => {
+      const queue = await getFailedSyncQueue();
+      if (queue.length === 0) return;
+      btnRetryFailedSync.disabled = true;
+      showToast(`🔁 正在補傳 ${queue.length} 筆失敗訂單至雲端（不會重貼 LINE）...`);
+      const remaining = [];
+      let okCount = 0;
+
+      for (const item of queue) {
+        let sheetsOk = !item.needsSheets;
+        let driveOk = !item.needsDrive;
+        let lastErr = '';
+
+        if (item.needsSheets && item.sheetsPayload && typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+          const sRes = await new Promise((r) => {
+            chrome.runtime.sendMessage({ action: 'syncToGoogleSheets', url: item.webhookUrl, payload: item.sheetsPayload }, (res) => {
+              if (chrome.runtime.lastError) return r({ success: false, error: chrome.runtime.lastError.message });
+              r(res || { success: false, error: '試算表無回應' });
+            });
+          });
+          if (sRes && sRes.success) sheetsOk = true;
+          else lastErr = (sRes && sRes.error) || '試算表失敗';
+        }
+
+        if (item.needsDrive && item.drivePayload && typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+          const dRes = await new Promise((r) => {
+            chrome.runtime.sendMessage({ action: 'uploadToGoogleDrive', url: item.webhookUrl, payload: item.drivePayload }, (res) => {
+              if (chrome.runtime.lastError) return r({ success: false, error: chrome.runtime.lastError.message });
+              r(res || { success: false, error: 'Drive 無回應' });
+            });
+          });
+          if (dRes && dRes.success && dRes.data && dRes.data.fileId) driveOk = true;
+          else lastErr = (dRes && dRes.error) || 'Drive 失敗';
+        }
+
+        if (sheetsOk && driveOk) {
+          okCount++;
+        } else {
+          remaining.push({
+            ...item,
+            needsSheets: !sheetsOk,
+            needsDrive: !driveOk,
+            error: lastErr || item.error
+          });
+        }
+      }
+
+      await saveFailedSyncQueue(remaining);
+      btnRetryFailedSync.disabled = false;
+      if (remaining.length === 0) {
+        showToast(`✅ 已成功補傳全部 ${okCount} 筆訂單至雲端！`);
+      } else {
+        showToast(`⚠️ 補傳成功 ${okCount} 筆，仍有 ${remaining.length} 筆失敗，請稍後再試`);
+      }
+    });
+  }
+
+  // ==================== #2 送出前異常與缺漏防呆檢查 ====================
+  function validateOrderBeforeSend(dateTag, pickupTime, allItems, safeImgs) {
+    const warnings = [];
+    const combinedText = [getCakeOrderText(), getFlowerOrderText(), (txtPricing ? txtPricing.value : '')].filter(Boolean).join('\n');
+
+    // 1. 金額為 0 或空白
+    const pParsed = (txtPricing && txtPricing.value && Ext && Ext.parsePricingText) ? Ext.parsePricingText(txtPricing.value) : state.pricingState;
+    const totalAmt = (pParsed && pParsed.total) || (state.pricingState && state.pricingState.total) || 0;
+    const hasBudgetInText = /(?:預算|預估應付總額|總共|＝|=|\$)\s*[：:]?\s*\$?\s*[1-9][0-9,]*/.test(combinedText);
+    if (!totalAmt && !hasBudgetInText) {
+      warnings.push('訂單金額目前為 $0（未偵測到金額明細）');
+    }
+
+    // 2. 電話號碼長度異常
+    const rawPhone = String((state.orderState.customer && state.orderState.customer.phone) || '').trim();
+    const digitsPhone = rawPhone.replace(/[^\d]/g, '');
+    if (rawPhone && (digitsPhone.length < 9 || digitsPhone.length > 10)) {
+      warnings.push(`聯絡電話長度異常（${rawPhone}，僅 ${digitsPhone.length} 碼）`);
+    }
+
+    // 3. 缺少取貨時間
+    if (!pickupTime || !pickupTime.trim()) {
+      warnings.push('尚未填寫「取貨時間」');
+    }
+
+    // 4. 取貨日期早於昨天（跨年智慧推算後檢查）
+    if (dateTag && /^\d{4}$/.test(dateTag)) {
+      const now = new Date();
+      let y = now.getFullYear();
+      const curM = now.getMonth() + 1;
+      const m = parseInt(dateTag.slice(0, 2), 10);
+      const d = parseInt(dateTag.slice(2, 4), 10);
+      if (curM >= 10 && m <= 3) y += 1;
+      else if (curM <= 2 && m >= 10) y -= 1;
+      const targetDt = new Date(y, m - 1, d);
+      const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const diffDays = Math.round((targetDt - todayStart) / 86400000);
+      if (!isNaN(diffDays) && diffDays < 0) {
+        warnings.push(`取貨日期（${y}-${dateTag.slice(0, 2)}-${dateTag.slice(2, 4)}）早於今天，請確認日期是否正確`);
+      }
+    }
+
+    // 5. 含「圖款」字樣卻未附任何參考圖片
+    const hasAnyImg = allItems.some(it => (it.images && it.images.length > 0) || (it.addonImages && it.addonImages.length > 0)) ||
+                      safeImgs.flower.length > 0 || safeImgs.cake.length > 0 || safeImgs.addon.length > 0;
+    if (/圖款/.test(combinedText) && !hasAnyImg) {
+      warnings.push('訂單內容含「圖款」，但尚未放入任何蛋糕/花束截圖');
+    }
+
+    return warnings;
+  }
+
   // 一鍵產生「預約取貨確認小卡」圖檔並直接貼入 LINE 對話框 (同時同步至 Google 試算表「⏳待複查」與 Google Drive)
   if (btnCopyCard) {
     btnCopyCard.addEventListener('click', copyCardImageAndPaste);
   }
   async function copyCardImageAndPaste() {
     try {
+      const preDateTag = (inputDateTag ? inputDateTag.value.trim() : '') || state.orderState.pickup.dateTag || '';
+      const prePickupTime = (state.orderState.pickup && state.orderState.pickup.time) || '';
+      if (typeof confirm === 'function') {
+        const preWarnings = validateOrderBeforeSend(preDateTag, prePickupTime, getAllOrderItems(), getSafeImages());
+        if (preWarnings.length > 0) {
+          const proceed = confirm(
+            `⚠️ 送出前防呆提醒：\n\n• ${preWarnings.join('\n• ')}\n\n按「確定」仍要繼續產生小卡並送出；按「取消」返回修改。`
+          );
+          if (!proceed) return;
+        }
+      }
+
       const rawCustName = (state.orderState.customer.name || '').trim();
       const rawLineName = (state.orderState.customer.lineName || '').trim();
       const hasRescheduleKeyword = /改期/.test(rawCustName) || /改期/.test(rawLineName);
@@ -3045,21 +3236,22 @@
             }
           }
         } catch (_) {}
+        const drivePayloadObj = {
+          action: 'uploadCardToDrive',
+          folderId: '1aFAvK33ML41x0JgHlCF6WcA6006Emq4J',
+          filename: filename,
+          pickupDate: state.orderState.pickup.date || dateTag,
+          dateTag: dateTag,
+          deleteOldDateTag: (isReschedule && !(rescheduleDecision && rescheduleDecision.manualDelete)) ? oldDateTagToDelete : null,
+          oldDateTag: (isReschedule && !(rescheduleDecision && rescheduleDecision.manualDelete)) ? oldDateTagToDelete : null,
+          lineName: lineName,
+          preserveExistingIfNoPhoto: !hasAnyUploadedImages,
+          base64Image: dataUrl
+        };
         chrome.runtime.sendMessage({
           action: 'uploadToGoogleDrive',
           url: webhookUrl,
-          payload: {
-            action: 'uploadCardToDrive',
-            folderId: '1aFAvK33ML41x0JgHlCF6WcA6006Emq4J',
-            filename: filename,
-            pickupDate: state.orderState.pickup.date || dateTag,
-            dateTag: dateTag,
-            deleteOldDateTag: (isReschedule && !(rescheduleDecision && rescheduleDecision.manualDelete)) ? oldDateTagToDelete : null,
-            oldDateTag: (isReschedule && !(rescheduleDecision && rescheduleDecision.manualDelete)) ? oldDateTagToDelete : null,
-            lineName: lineName,
-            preserveExistingIfNoPhoto: !hasAnyUploadedImages,
-            base64Image: dataUrl
-          }
+          payload: drivePayloadObj
         }, async (res) => {
           const runtimeErr = (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.lastError)
             ? (chrome.runtime.lastError.message || '背景連線中斷，請再試一次')
@@ -3069,6 +3261,21 @@
           const isSheetDuplicate = Boolean(syncRes && syncRes.data && syncRes.data.action === 'updated');
 
           if (!runtimeErr && res && res.success && res.data && res.data.fileId) {
+            if (sheetErr) {
+              enqueueFailedSyncItem({
+                id: `${Date.now()}_${filename}`,
+                filename,
+                dateTag,
+                lineName,
+                webhookUrl,
+                needsSheets: true,
+                sheetsPayload: (syncRes && syncRes.payload) || null,
+                needsDrive: false,
+                drivePayload: null,
+                error: `試算表:${sheetErr}`,
+                savedAt: Date.now()
+              }).catch(() => {});
+            }
             const isDriveDuplicate = Boolean(res.data.isDuplicate) || clientAlreadyUploaded;
             if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
               chrome.storage.local.set({ [uploadCacheKey]: Date.now() });
@@ -3108,6 +3315,19 @@
             }
           } else {
             const errMsg = runtimeErr || (res && res.error) || '雲端上傳異常';
+            enqueueFailedSyncItem({
+              id: `${Date.now()}_${filename}`,
+              filename,
+              dateTag,
+              lineName,
+              webhookUrl,
+              needsSheets: Boolean(sheetErr),
+              sheetsPayload: sheetErr ? ((syncRes && syncRes.payload) || null) : null,
+              needsDrive: true,
+              drivePayload: drivePayloadObj,
+              error: [sheetErr ? `試算表:${sheetErr}` : '', `雲端:${errMsg}`].filter(Boolean).join('｜'),
+              savedAt: Date.now()
+            }).catch(() => {});
             if (isReschedule && oldDateTagToDelete) {
               const successMsg = `改期成功 『${oldDateTagToDelete} ${cleanCustomerName}』改成『${dateTag} ${cleanCustomerName}』`;
               showToast(`🎉 ${successMsg} (新小卡已複製)`);
@@ -3164,9 +3384,15 @@
     } else if (m4) {
       m = parseInt(m4[1], 10);
       d = parseInt(m4[2], 10);
+      const curM = now.getMonth() + 1;
+      if (curM >= 10 && m <= 3) y += 1;
+      else if (curM <= 2 && m >= 10) y -= 1;
     } else if (mMD) {
       m = parseInt(mMD[1], 10);
       d = parseInt(mMD[2], 10);
+      const curM = now.getMonth() + 1;
+      if (curM >= 10 && m <= 3) y += 1;
+      else if (curM <= 2 && m >= 10) y -= 1;
     }
 
     const yStr = String(y);
@@ -3613,14 +3839,14 @@
             payload: payload
           }, (res) => {
             if (chrome.runtime.lastError) {
-              resolve({ error: chrome.runtime.lastError.message || '試算表同步連線失敗' });
+              resolve({ error: chrome.runtime.lastError.message || '試算表同步連線失敗', payload });
               return;
             }
             if (res && res.success) {
               lastSyncedOrderKey = currentOrderKey;
-              resolve({ success: true, data: res.data || null });
+              resolve({ success: true, data: res.data || null, payload });
             } else {
-              resolve({ error: (res && res.error) || '試算表同步失敗' });
+              resolve({ error: (res && res.error) || '試算表同步失敗', payload });
             }
           });
         } else {

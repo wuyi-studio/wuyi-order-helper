@@ -309,34 +309,38 @@ function doPost(e) {
       var dayStr = "";
       var dateTagStr = "";
 
-      // 優先序：若有 4 碼 dateTag (例如 1108)，直接作為取貨月日；同時清理 (六)、‼️、(取消延期) 等贅字
+      // 優先序：若 pickupDate 已含明確西元年 (如 2027-01-05) 優先採用；否則依 4 碼 dateTag + 跨年智慧推算年份
+      var explicitPickupStr = String(data.pickupDate || "").trim();
+      var explicitYearMatch = explicitPickupStr.match(/(20\d{2})[-年／\/\.]/);
+      var explicitYearNum = explicitYearMatch ? parseInt(explicitYearMatch[1], 10) : 0;
+
       var rawDate = String(data.dateTag || data.pickupDate || "").trim()
         .replace(/[（(][^）)]*[）)]/g, "")
         .replace(/[‼️！!？?✅]/g, "")
         .trim();
       var m4 = rawDate.match(/^(\d{2})(\d{2})$/);
-      var mChinese = rawDate.match(/(?:(?:20)?\d{2}[-年／\/\.])?\s*(\d{1,2})\s*[月／\/\.-]\s*(\d{1,2})\s*日?/);
+      var mChinese = rawDate.match(/(?:(20\d{2})[-年／\/\.])?\s*(\d{1,2})\s*[月／\/\.-]\s*(\d{1,2})\s*日?/);
       var mFull = rawDate.match(/(\d{4})[-\/\.](\d{1,2})[-\/\.](\d{1,2})/);
-      var mMD = rawDate.match(/(?:(?:20)?\d{2}[-\/\.])?(\d{1,2})[-\/\.](\d{1,2})/);
+      var mMD = rawDate.match(/(?:(20\d{2})[-\/\.])?(\d{1,2})[-\/\.](\d{1,2})/);
 
       var monthNum = 0;
       var dayNum = 0;
       if (m4) {
-        yearStr = Utilities.formatDate(now, "GMT+8", "yyyy") + "年";
         monthNum = parseInt(m4[1], 10);
         dayNum = parseInt(m4[2], 10);
+        yearStr = (explicitYearNum || inferSmartYear(monthNum, now)) + "年";
       } else if (mFull) {
         yearStr = mFull[1] + "年";
         monthNum = parseInt(mFull[2], 10);
         dayNum = parseInt(mFull[3], 10);
       } else if (mChinese) {
-        yearStr = Utilities.formatDate(now, "GMT+8", "yyyy") + "年";
-        monthNum = parseInt(mChinese[1], 10);
-        dayNum = parseInt(mChinese[2], 10);
+        monthNum = parseInt(mChinese[2], 10);
+        dayNum = parseInt(mChinese[3], 10);
+        yearStr = (mChinese[1] || explicitYearNum || inferSmartYear(monthNum, now)) + "年";
       } else if (mMD) {
-        yearStr = Utilities.formatDate(now, "GMT+8", "yyyy") + "年";
-        monthNum = parseInt(mMD[1], 10);
-        dayNum = parseInt(mMD[2], 10);
+        monthNum = parseInt(mMD[2], 10);
+        dayNum = parseInt(mMD[3], 10);
+        yearStr = (mMD[1] || explicitYearNum || inferSmartYear(monthNum, now)) + "年";
       } else {
         yearStr = Utilities.formatDate(now, "GMT+8", "yyyy") + "年";
         monthNum = parseInt(Utilities.formatDate(now, "GMT+8", "MM"), 10);
@@ -582,29 +586,24 @@ function doPost(e) {
       ss = SpreadsheetApp.openById(targetSpreadsheetId);
     }
 
-    // 2. 正規化取貨日期 (支援 1102 四碼格式、中文月日與各類日期格式)
-    var dateStr = normalizeDate(data.dateTag || data.pickupDate);
+    // 2. 正規化取貨日期 (若 pickupDate 含明確西元年如 2027-01-05 則優先保留，否則採跨年智慧年份推算)
+    var preferredRawDate = (data.pickupDate && /20\d{2}/.test(String(data.pickupDate))) ? data.pickupDate : (data.dateTag || data.pickupDate);
+    var dateStr = normalizeDate(preferredRawDate);
     var sheetName = dateStr ? dateStr.substring(0, 7) : Utilities.formatDate(new Date(), "GMT+8", "yyyy-MM");
 
-    // 3. 取得目標工作表 (具備智慧月份比對：優先比對 "YYYY-MM"、"X月"、"X月訂單" 或現有訂單工作表)
+    // 3. 取得目標工作表 (嚴格比對 "YYYY-MM"，避免跨年 2027-01 誤寫入 2026 年工作表或「11月」誤配「1月」)
     var sheet = ss.getSheetByName(sheetName);
     if (!sheet) {
       var allSheets = ss.getSheets();
+      var targetYearStr = dateStr ? dateStr.substring(0, 4) : Utilities.formatDate(new Date(), "GMT+8", "yyyy");
+      var currentYearNowStr = Utilities.formatDate(new Date(), "GMT+8", "yyyy");
       var monthNum = dateStr ? String(parseInt(dateStr.substring(5, 7), 10)) : "";
-      if (monthNum) {
+      var monthPad = dateStr ? dateStr.substring(5, 7) : "";
+      // 僅在同年度時才相容舊版「X月」/「X月訂單」命名，且禁止 substring indexOf 避免 11月 誤配 1月
+      if (monthNum && targetYearStr === currentYearNowStr) {
         for (var sIdx = 0; sIdx < allSheets.length; sIdx++) {
-          var sName = allSheets[sIdx].getName();
-          if (sName === monthNum + "月" || sName === monthNum + "月訂單" || sName === dateStr.substring(0, 7) || sName.indexOf(monthNum + "月") >= 0) {
-            sheet = allSheets[sIdx];
-            break;
-          }
-        }
-      }
-      // 若仍未找到且存在非儀表板的工作表，使用第一張訂單工作表
-      if (!sheet && allSheets.length > 0) {
-        for (var sIdx = 0; sIdx < allSheets.length; sIdx++) {
-          var sName = allSheets[sIdx].getName();
-          if (sName.indexOf("儀表板") === -1 && sName.indexOf("總覽") === -1 && sName.indexOf("分析") === -1) {
+          var sName = allSheets[sIdx].getName().trim();
+          if (sName === monthNum + "月" || sName === monthPad + "月" || sName === monthNum + "月訂單" || sName === monthPad + "月訂單") {
             sheet = allSheets[sIdx];
             break;
           }
@@ -1616,41 +1615,54 @@ function updateAnalyticsDashboard(ss, forceResize) {
   }
 }
 
-// 輔助函式：日期正規化為 YYYY-MM-DD
-function normalizeDate(raw) {
-  if (!raw) return Utilities.formatDate(new Date(), "GMT+8", "yyyy-MM-dd");
-  var str = raw.toString().trim();
-  var currentYear = new Date().getFullYear();
+// 輔助函式：跨年智慧年份推算（例：10~12 月下 1~3 月單自動歸入明年；1~2 月查 10~12 月舊單歸入去年）
+function inferSmartYear(targetMonth, refDate) {
+  var now = refDate || new Date();
+  var currentYear = now.getFullYear();
+  var currentMonth = now.getMonth() + 1;
+  var m = parseInt(targetMonth, 10);
+  if (!isNaN(m)) {
+    if (currentMonth >= 10 && m <= 3) return currentYear + 1;
+    if (currentMonth <= 2 && m >= 10) return currentYear - 1;
+  }
+  return currentYear;
+}
 
-  // 1. 支援 4 碼純數字 (例如 1102, 1108 -> YYYY-11-08)
+// 輔助函式：日期正規化為 YYYY-MM-DD (支援跨年智慧年份推算)
+function normalizeDate(raw, refDate) {
+  var now = refDate || new Date();
+  if (!raw) return Utilities.formatDate(now, "GMT+8", "yyyy-MM-dd");
+  var str = raw.toString().trim();
+
+  // 1. 支援 4 碼純數字 (例如 0105 在 12 月 -> 明年-01-05)
   if (/^\d{4}$/.test(str)) {
     var m = str.substring(0, 2);
     var d = str.substring(2, 4);
-    return currentYear + "-" + m + "-" + d;
+    return inferSmartYear(m, now) + "-" + m + "-" + d;
   }
 
-  // 2. 支援中文日期 (例如 11月8日, 11月08日, 2026年11月8日)
+  // 2. 支援中文日期 (例如 11月8日, 1月5日, 2027年1月5日)
   var mChinese = str.match(/(?:(\d{4})[-年／\/\.])?\s*(\d{1,2})\s*[月／\/\.-]\s*(\d{1,2})\s*日?/);
   if (mChinese) {
-    var y = mChinese[1] || currentYear;
+    var y = mChinese[1] || inferSmartYear(mChinese[2], now);
     var m = mChinese[2].padStart(2, "0");
     var d = mChinese[3].padStart(2, "0");
     return y + "-" + m + "-" + d;
   }
 
-  // 3. 支援符號分隔 (例如 2026-11-08, 11/8, 11.8)
+  // 3. 支援符號分隔 (例如 2027-01-05, 1/5, 1.5)
   str = str.replace(/[\/\.]/g, "-");
   var parts = str.split("-");
 
   if (parts.length === 3) {
-    var y = parts[0].length === 4 ? parts[0] : currentYear;
+    var y = parts[0].length === 4 ? parts[0] : inferSmartYear(parts[1], now);
     var m = parts[1].padStart(2, "0");
     var d = parts[2].padStart(2, "0");
     return y + "-" + m + "-" + d;
   } else if (parts.length === 2) {
     var m = parts[0].padStart(2, "0");
     var d = parts[1].padStart(2, "0");
-    return currentYear + "-" + m + "-" + d;
+    return inferSmartYear(parts[0], now) + "-" + m + "-" + d;
   }
   return str;
 }

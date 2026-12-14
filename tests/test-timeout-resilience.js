@@ -99,8 +99,36 @@ async function runTests() {
     const html = fs.readFileSync(path.join(__dirname, '..', 'tools/index.html'), 'utf8');
     assert.ok(!html.includes("'2026-11-21'"), 'tools/index.html must not hardcode 2026-11-21');
     assert.ok(html.includes('timeoutMs = 50000, maxRetries = 2'), 'tools/index.html postToGas must have 50s timeout and retries');
-    console.log('✅ Test 6 passed: tools/index.html timeout, retry, and dynamic date fallback verified');
+    assert.ok(html.includes('inferSmartYearWeb'), 'tools/index.html must use cross-year smart year inference');
+    console.log('✅ Test 6 passed: tools/index.html timeout, retry, and cross-year date fallback verified');
   }
+
+  // 7. Cross-year 2026 -> 2027 date normalization logic in Code.gs
+  {
+    const gas = fs.readFileSync(path.join(__dirname, '..', 'google-apps-script/Code.gs'), 'utf8');
+    assert.ok(gas.includes('function inferSmartYear('), 'Code.gs must define inferSmartYear');
+    assert.ok(!gas.includes('sName.indexOf(monthNum + "月") >= 0'), 'Code.gs must not use substring indexOf that matches 11月 for 1月');
+    const fn = new Function(gas + '; return { inferSmartYear, normalizeDate };');
+    const { inferSmartYear, normalizeDate } = fn();
+    const dec2026 = new Date(2026, 11, 14); // 2026-12-14
+    assert.strictEqual(inferSmartYear(1, dec2026), 2027, 'Jan order placed in Dec 2026 must resolve to 2027');
+    assert.strictEqual(inferSmartYear(12, dec2026), 2026, 'Dec order placed in Dec 2026 must resolve to 2026');
+    assert.strictEqual(normalizeDate('0105', dec2026), '2027-01-05', '0105 in Dec 2026 must normalize to 2027-01-05');
+    assert.strictEqual(normalizeDate('1/8', dec2026), '2027-01-08', '1/8 in Dec 2026 must normalize to 2027-01-08');
+    assert.strictEqual(normalizeDate('12/25', dec2026), '2026-12-25', '12/25 in Dec 2026 must normalize to 2026-12-25');
+    const jan2027 = new Date(2027, 0, 5); // 2027-01-05
+    assert.strictEqual(inferSmartYear(12, jan2027), 2026, 'Dec lookup in Jan 2027 must resolve to 2026');
+    console.log('✅ Test 7 passed: Cross-year 2026->2027 date inference verified');
+  }
+
+  // 8. Feature #1 (failed-sync retry queue) & Feature #2 (pre-flight validation) in content.js & popup.js
+  for (const relPath of ['src/content/content.js', 'src/popup/popup.js']) {
+    const src = fs.readFileSync(path.join(__dirname, '..', relPath), 'utf8');
+    assert.ok(src.includes('wuyi_failed_sync_queue'), `${relPath} must implement failed-sync queue`);
+    assert.ok(src.includes('btnRetryFailedSync'), `${relPath} must wire retry-only cloud button`);
+    assert.ok(src.includes('function validateOrderBeforeSend('), `${relPath} must implement pre-flight validation`);
+  }
+  console.log('✅ Test 8 passed: Feature #1 failed-sync queue & Feature #2 pre-flight validation verified');
 
   console.log('🎉 All timeout resilience & cloud sync tests passed!');
 }
