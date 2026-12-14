@@ -1477,9 +1477,10 @@ function updateAnalyticsDashboard(ss, forceResize) {
     cutleryCount: 0,
     candleCount: 0,
     topperCount: 0,
-    // 月度與週度統計
+    // 月度、週度與每日統計
     monthlyMap: {},
-    weeklyMap: {}
+    weeklyMap: {},
+    dailyMap: {}
   };
 
   function getWeekRangeForDateStr(dateStr) {
@@ -1557,6 +1558,19 @@ function updateAnalyticsDashboard(ss, forceResize) {
       else if (ord.orderType === "蛋糕+花束") wStat.combined++;
     }
 
+    // 每日聚合 (供右側「💰 每日營業額（近 30 個有單日）」使用)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
+      if (!stats.dailyMap[d]) {
+        stats.dailyMap[d] = { date: d, orders: 0, revenue: 0, cake: 0, flower: 0, combined: 0 };
+      }
+      var dStat = stats.dailyMap[d];
+      dStat.orders++;
+      dStat.revenue += rev;
+      if (ord.orderType === "蛋糕") dStat.cake++;
+      else if (ord.orderType === "花束") dStat.flower++;
+      else if (ord.orderType === "蛋糕+花束") dStat.combined++;
+    }
+
     // 商品佔比
     if (ord.orderType === "蛋糕") stats.cakeCount++;
     else if (ord.orderType === "花束") stats.flowerCount++;
@@ -1581,14 +1595,14 @@ function updateAnalyticsDashboard(ss, forceResize) {
   dash.clear();
   dash.setTabColor("#7C3AED");
 
-  // 標題列
-  dash.getRange("A1:G1").merge()
+  // 標題列 (橫跨左側 A~G 與右側每日營業額 I~M)
+  dash.getRange("A1:M1").merge()
     .setValue("🍰 梧藝 WUYI 甜點花藝 · 營運總覽與指標分析儀表板")
     .setFontSize(16).setFontWeight("bold").setBackground("#0F172A").setFontColor("#FFFFFF")
     .setHorizontalAlignment("center").setVerticalAlignment("middle");
   dash.setRowHeight(1, 45);
 
-  dash.getRange("A2:G2").merge()
+  dash.getRange("A2:M2").merge()
     .setValue("⏰ 最後即時更新時間：" + Utilities.formatDate(new Date(), "GMT+8", "yyyy-MM-dd HH:mm:ss") + "  |  今日日期：" + todayStr + " (" + getWeekdayStr(todayStr) + ")")
     .setFontSize(10).setFontColor("#64748B").setHorizontalAlignment("center").setBackground("#F8FAFC");
   dash.setRowHeight(2, 26);
@@ -1716,12 +1730,54 @@ function updateAnalyticsDashboard(ss, forceResize) {
     dash.getRange(weekStartRow, 1, 3, 7).setBorder(true, true, true, true, true, true, "#CBD5E1", SpreadsheetApp.BorderStyle.SOLID);
   }
 
-  // 僅於首次建立或手動刷新時調整欄寬，避免每次下單觸發 7 次版面重算
+  // 指標分析 5（右側並排 I4:M）：💰 每日營業額（近 30 個有單日，由新到舊，週六日自動淡黃標示）
+  var dailyKeys = Object.keys(stats.dailyMap).sort().reverse().slice(0, 30);
+  dash.getRange("I4:M4").merge()
+    .setValue("💰 每日營業額（近 " + dailyKeys.length + " 個有單日）")
+    .setBackground("#B45309").setFontColor("#FFFFFF").setFontWeight("bold");
+  dash.getRange("I5:M5")
+    .setValues([["日期", "星期", "訂單數", "當日營業額", "品項分佈"]])
+    .setBackground("#FEF3C7").setFontWeight("bold");
+
+  if (dailyKeys.length > 0) {
+    var dRows = [];
+    var dBgs = [];
+    for (var di = 0; di < dailyKeys.length; di++) {
+      var ds = stats.dailyMap[dailyKeys[di]];
+      var wd = getWeekdayStr(ds.date);
+      var isWeekend = (wd === "週六" || wd === "週日");
+      var mixParts = [];
+      if (ds.cake > 0) mixParts.push(ds.cake + "🎂");
+      if (ds.flower > 0) mixParts.push(ds.flower + "💐");
+      if (ds.combined > 0) mixParts.push(ds.combined + "🎁");
+      dRows.push([
+        ds.date,
+        wd,
+        ds.orders + " 筆",
+        "$" + ds.revenue.toLocaleString(),
+        mixParts.join(" ") || "-"
+      ]);
+      var rowBg = isWeekend ? "#FFFBEB" : "#FFFFFF";
+      dBgs.push([rowBg, rowBg, rowBg, rowBg, rowBg]);
+    }
+    dash.getRange(6, 9, dRows.length, 5).setValues(dRows).setBackgrounds(dBgs);
+    dash.getRange(6, 12, dRows.length, 1).setFontWeight("bold");
+    dash.getRange(4, 9, dRows.length + 2, 5).setBorder(true, true, true, true, true, true, "#CBD5E1", SpreadsheetApp.BorderStyle.SOLID);
+  } else {
+    dash.getRange("I6:M6").merge().setValue("尚無每日營業額紀錄").setHorizontalAlignment("center").setFontColor("#94A3B8").setBackground("#FFFFFF");
+    dash.getRange("I4:M6").setBorder(true, true, true, true, true, true, "#CBD5E1", SpreadsheetApp.BorderStyle.SOLID);
+  }
+
+  // 僅於首次建立或手動刷新時調整欄寬，避免每次下單觸發版面重算
   if (isNewDash || forceResize) {
-    for (var c = 1; c <= 7; c++) {
+    for (var c = 1; c <= 13; c++) {
+      if (c === 8) {
+        dash.setColumnWidth(8, 28); // H 欄作為左右雙欄視覺間隔
+        continue;
+      }
       dash.autoResizeColumn(c);
       var currentW = dash.getColumnWidth(c);
-      if (currentW < 120) dash.setColumnWidth(c, 120);
+      if (currentW < 105) dash.setColumnWidth(c, 105);
     }
   }
 }
