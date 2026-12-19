@@ -832,7 +832,7 @@ const Extractor = {
     // 5. 訂購人姓名 / 訂購姓名 (例：訂購人姓名：潘言均、•訂購姓名：林渝瑾、姓名：潘言均)
     const hasCustomerName = /(?:訂購人|訂購|取貨人|收件人|聯絡人)\s*姓名\s*[：:]?/.test(text) || /(?:^|\n)\s*[•·‧↳\-\*]?\s*(?:訂購人|訂購)?姓名\s*[：:]/m.test(text);
 
-    // 6. 訂購人電話 / 聯絡電話 (例：訂購人電話：0970411157、•聯絡電話：0970206021、電話：...)
+    // 6. 訂購人電話 / 聯絡電話 (例：訂購人電話：0900000001、•聯絡電話：0900000002、電話：...)
     const hasCustomerPhone = /(?:訂購人|聯絡|取貨人|收件人)?(?:的)?(?:電話|手機)\s*[：:]/.test(text) || /訂購人電話|聯絡電話/.test(text);
 
     return Boolean(hasPickupDate && hasPickupTime && hasPickupLocation && hasLineName && hasCustomerName && hasCustomerPhone);
