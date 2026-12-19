@@ -88,7 +88,7 @@ async function runTests() {
     customer: {
       lineName: '郭寶',
       name: '郭惠菁',
-      phone: '0989562189'
+      phone: '0900000003'
     }
   };
 
@@ -105,7 +105,7 @@ async function runTests() {
   // Verify operations contain required components
   const texts1 = mockCanvas1._operations.filter(op => op.op === 'fillText').map(op => op.text);
   assert.ok(texts1.some(t => t.includes('郭惠菁')), 'Customer name must be rendered');
-  assert.ok(texts1.some(t => t.includes('0989562189')), 'Customer phone must be rendered');
+  assert.ok(texts1.some(t => t.includes('0900000003')), 'Customer phone must be rendered');
   assert.ok(texts1.some(t => t.includes('友愛街93號')), 'Store location must be rendered');
 
   // Verify purple add-on highlight operation
@@ -143,7 +143,7 @@ async function runTests() {
     customer: {
       lineName: '昀瞳',
       name: '陳昀瞳',
-      phone: '0970006535'
+      phone: '0900000004'
     }
   };
 
