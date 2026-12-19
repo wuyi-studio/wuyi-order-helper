@@ -58,7 +58,7 @@ async function runEndToEndVerification() {
 
 訂購人 LINE 名稱：郭寶
 訂購人姓名：郭惠菁
-訂購人電話：0989562189`;
+訂購人電話：0900000003`;
 
   const csReplyMessage = `您好呀～
 幫您加總一下
@@ -78,7 +78,7 @@ async function runEndToEndVerification() {
 
   assert.strictEqual(orderState.orderType, 'cake');
   assert.strictEqual(orderState.customer.name, '郭惠菁');
-  assert.strictEqual(orderState.customer.phone, '0989562189');
+  assert.strictEqual(orderState.customer.phone, '0900000003');
   assert.strictEqual(orderState.cake.size, '4吋');
   assert.strictEqual(orderState.cake.addon, '5人餐具、扭曲蠟燭（銀）');
   assert.strictEqual(pricingState.total, 895);
