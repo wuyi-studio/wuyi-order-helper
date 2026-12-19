@@ -39,7 +39,7 @@ Raini
 
 訂購人的LINE名稱：Raini
 訂購人姓名：陳畇朣
-訂購人電話：0970006535`;
+訂購人電話：0900000004`;
 
   const parsedCake = Extractor.parseOrderText(pureCakeText);
   assert.strictEqual(parsedCake.orderType, 'cake', 'orderType should be cake');
@@ -53,7 +53,7 @@ Raini
   assert.strictEqual(parsedCake.pickup.location, '台南市中西區友愛街93號', 'pickup location should match');
   assert.strictEqual(parsedCake.customer.lineName, 'Raini', 'customer lineName should match');
   assert.strictEqual(parsedCake.customer.name, '陳畇朣', 'customer name should match');
-  assert.strictEqual(parsedCake.customer.phone, '0970006535', 'customer phone should match');
+  assert.strictEqual(parsedCake.customer.phone, '0900000004', 'customer phone should match');
 
   // ==========================================
   // Test Case 2: Combined Flower + Cake order
@@ -87,7 +87,7 @@ Raini
 
 訂購人的LINE名稱：畇朣
 訂購人姓名：陳畇朣
-訂購人電話：0970006535`;
+訂購人電話：0900000004`;
 
   const parsedCombined = Extractor.parseOrderText(combinedText);
   assert.strictEqual(parsedCombined.orderType, 'combined', 'orderType should be combined');
@@ -108,7 +108,7 @@ Raini
   assert.strictEqual(parsedCombined.pickup.location, '台南市中西區友愛街93號', 'pickup location should match');
   assert.strictEqual(parsedCombined.customer.lineName, '畇朣', 'lineName should match');
   assert.strictEqual(parsedCombined.customer.name, '陳畇朣', 'name should match');
-  assert.strictEqual(parsedCombined.customer.phone, '0970006535', 'phone should match');
+  assert.strictEqual(parsedCombined.customer.phone, '0900000004', 'phone should match');
 
   // ==========================================
   // Test Case 3: Price extraction from customer service reply
@@ -206,7 +206,7 @@ Raini
 
 訂購人的LINE名稱：浩宇
 訂購人姓名：鄭浩宇
-訂購人電話：0929361033`;
+訂購人電話：0900000005`;
 
   const parsedFlower = Extractor.parseOrderText(pureFlowerText);
   assert.strictEqual(parsedFlower.orderType, 'flower', 'orderType should be flower');
@@ -218,7 +218,7 @@ Raini
   assert.strictEqual(parsedFlower.pickup.time, '5:30', 'time should match');
   assert.strictEqual(parsedFlower.customer.lineName, '浩宇', 'lineName should match');
   assert.strictEqual(parsedFlower.customer.name, '鄭浩宇', 'name should match');
-  assert.strictEqual(parsedFlower.customer.phone, '0929361033', 'phone should match');
+  assert.strictEqual(parsedFlower.customer.phone, '0900000005', 'phone should match');
 
   const formattedFlower = Extractor.formatRawOrder(parsedFlower);
   const reParsedFlower = Extractor.parseOrderText(formattedFlower);
@@ -246,7 +246,7 @@ Raini
 －－－－－－－－－－－－－
 •訂購姓名：林渝瑾
 •LINE名稱：tata1229
-•聯絡電話：0970206021
+•聯絡電話：0900000002
 •取貨日期：2026-12-16
 •取貨時間：15:00
 •取貨地址：台南市中西區友愛街93號
@@ -280,7 +280,7 @@ Raini
   assert.strictEqual(parsedNewFloral.orderType, 'flower', 'orderType should be flower');
   assert.strictEqual(parsedNewFloral.customer.name, '林渝瑾', 'customer name should be parsed from •訂購姓名');
   assert.strictEqual(parsedNewFloral.customer.lineName, 'tata1229', 'lineName should be parsed from •LINE名稱');
-  assert.strictEqual(parsedNewFloral.customer.phone, '0970206021', 'phone should be parsed from •聯絡電話');
+  assert.strictEqual(parsedNewFloral.customer.phone, '0900000002', 'phone should be parsed from •聯絡電話');
   assert.strictEqual(parsedNewFloral.pickup.date, '2026-12-16', 'pickup date should match');
   assert.strictEqual(parsedNewFloral.pickup.dateTag, '1216', 'dateTag should be 1216');
   assert.strictEqual(parsedNewFloral.pickup.time, '15:00', 'pickup time should match');
