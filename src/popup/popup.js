@@ -563,20 +563,47 @@ document.addEventListener('DOMContentLoaded', () => {
         inputDateTag.value = state.orderState.pickup.dateTag || (Ext && Ext.formatWuyiDate(state.orderState.pickup.date)) || state.orderState.pickup.date || '';
       }
 
-      // 2. 金額明細：優先提取「訂購人電話」下方的內容（若有合併另一筆則一併彙整）
+      // 2. 金額明細：優先提取「訂購人電話」下方的內容（若有合併另一筆則分別解析並加總總額）
       const p1 = Ext.extractPricingFromOrderText(cand.text);
       const p2 = mergedCompanion ? Ext.extractPricingFromOrderText(mergedCompanion.text) : '';
-      const trailingPricing = [p1, p2].filter(Boolean).join('\n');
-      if (trailingPricing) {
-        txtPricing.value = trailingPricing;
-        state.pricingState = Ext.parsePricingText(trailingPricing);
+      if (mergedCompanion && p1 && p2) {
+        const ps1 = Ext.parsePricingText(p1);
+        const ps2 = Ext.parsePricingText(p2);
+        const combinedTotal = (ps1.total || 0) + (ps2.total || 0);
+        const combinedBreakdown = [ps1.breakdownText || p1, ps2.breakdownText || p2, combinedTotal > 0 ? `合計總額：$${combinedTotal.toLocaleString()}` : ''].filter(Boolean).join('\n');
+        txtPricing.value = combinedBreakdown;
+        state.pricingState = { breakdownText: combinedBreakdown, total: combinedTotal };
+      } else {
+        const trailingPricing = [p1, p2].filter(Boolean).join('\n');
+        if (trailingPricing) {
+          txtPricing.value = trailingPricing;
+          state.pricingState = Ext.parsePricingText(trailingPricing);
+        } else {
+          txtPricing.value = '';
+          state.pricingState = { breakdownText: '', total: 0 };
+        }
       }
     }
 
+    // 先清空前一張訂單殘留的圖片，再載入本筆（及合併另一筆）的圖片
+    state.images.flower = [null, null];
+    state.images.cake = [null, null, null];
+    state.images.addon = [null];
+    renderGroupBoxes('flower');
+    renderGroupBoxes('cake');
+    renderGroupBoxes('addon');
+
+    const mergedImageUrls = [...(cand.imageUrls || [])];
+    if (mergedCompanion && Array.isArray(mergedCompanion.imageUrls)) {
+      mergedCompanion.imageUrls.forEach(u => {
+        if (!mergedImageUrls.includes(u)) mergedImageUrls.push(u);
+      });
+    }
+
     // 自動依序分配圖片進各圖框 (全並行平行載入加速)
-    if (cand.imageUrls && cand.imageUrls.length > 0) {
+    if (mergedImageUrls.length > 0) {
       const fetchedResults = await Promise.all(
-        cand.imageUrls.map(url => fetchViaServiceWorker(url))
+        mergedImageUrls.map(url => fetchViaServiceWorker(url))
       );
       const dataUrls = fetchedResults.map(r => (r && r.dataUrl) ? r.dataUrl : null);
 

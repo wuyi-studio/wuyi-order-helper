@@ -1182,7 +1182,7 @@
       }, 2000);
     } catch (e) {}
 
-    // 3. 尋找金額明細：優先提取「訂購人電話」下方的內容（若有合併另一筆則一併彙整）
+    // 3. 尋找金額明細：優先提取「訂購人電話」下方的內容（若有合併另一筆則分別解析並加總總額）
     const p1 = Ext.extractPricingFromOrderText(text);
     const p2 = mergedCompanion ? Ext.extractPricingFromOrderText(mergedCompanion.text) : '';
     let foundPricingText = [p1, p2].filter(Boolean).join('\n');
@@ -1201,27 +1201,47 @@
         }
       }
     }
-    if (foundPricingText) {
+    if (mergedCompanion && p1 && p2) {
+      const ps1 = Ext.parsePricingText(p1);
+      const ps2 = Ext.parsePricingText(p2);
+      const combinedTotal = (ps1.total || 0) + (ps2.total || 0);
+      const combinedBreakdown = [ps1.breakdownText || p1, ps2.breakdownText || p2, combinedTotal > 0 ? `合計總額：$${combinedTotal.toLocaleString()}` : ''].filter(Boolean).join('\n');
+      state.pricingState = { breakdownText: combinedBreakdown, total: combinedTotal };
+      txtPricing.value = combinedBreakdown;
+    } else if (foundPricingText) {
       state.pricingState = Ext.parsePricingText(foundPricingText);
       txtPricing.value = state.pricingState.breakdownText || foundPricingText;
     } else {
+      state.pricingState = { breakdownText: '', total: 0 };
       txtPricing.value = '';
     }
 
-    // 4. 尋找與該對話相關的圖片
-    const candidateImages = [];
-    candidate.el.querySelectorAll('img').forEach(img => {
-      if (isValidChatImage(img.src) && !candidateImages.includes(img.src)) {
-        candidateImages.push(img.src);
-      }
-    });
+    // 4. 先清空前一張訂單殘留的圖片，再抓取本筆（及合併之另一筆）對話圖片
+    state.images.flower = [null, null];
+    state.images.cake = [null, null, null];
+    state.images.addon = [null];
+    renderGroupBoxes('flower');
+    renderGroupBoxes('cake');
+    renderGroupBoxes('addon');
 
-    const parentContainer = candidate.el.parentElement;
-    if (parentContainer) {
-      parentContainer.querySelectorAll('img').forEach(img => {
-        if (isValidChatImage(img.src) && !candidateImages.includes(img.src)) {
-          candidateImages.push(img.src);
-        }
+    const collectElImages = (el) => {
+      const urls = [];
+      if (!el) return urls;
+      el.querySelectorAll('img').forEach(img => {
+        if (isValidChatImage(img.src) && !urls.includes(img.src)) urls.push(img.src);
+      });
+      if (el.parentElement) {
+        el.parentElement.querySelectorAll('img').forEach(img => {
+          if (isValidChatImage(img.src) && !urls.includes(img.src)) urls.push(img.src);
+        });
+      }
+      return urls;
+    };
+
+    const candidateImages = collectElImages(candidate.el);
+    if (mergedCompanion && mergedCompanion.el) {
+      collectElImages(mergedCompanion.el).forEach(u => {
+        if (!candidateImages.includes(u)) candidateImages.push(u);
       });
     }
 
