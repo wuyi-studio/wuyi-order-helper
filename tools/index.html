@@ -1005,7 +1005,7 @@ const Extractor = {
     const lines = cleanText.split('\n');
 
     const hasFlowerKeyword = /花束|精緻包裝花束|透包花束|透明包裝花束|鮮花色系|花材色系|鮮花預算|永生花|乾燥花|盆花|桌花|花禮|花盒|捧花|花藝/.test(cleanText);
-    const hasCakeKeyword = /蛋糕尺寸|蛋糕口味|題字|圖款|漢堡盒|托盤寫|蛋糕體|原味戚風|伯爵戚風|可可戚風/.test(cleanText);
+    const hasCakeKeyword = /【蛋糕訂購資訊】|蛋糕訂購資訊|客製化蛋糕|🎂|蛋糕尺寸|蛋糕口味|題字|圖款|漢堡盒|托盤寫|蛋糕體|戚風|巴斯克/.test(cleanText);
 
     // 情況 1: 沒有花束，純蛋糕 (包含雙蛋糕等)
     if (!hasFlowerKeyword && hasCakeKeyword) {
@@ -1023,27 +1023,54 @@ const Extractor = {
       };
     }
 
-    // 情況 3: 同時包含花束與蛋糕 (如 1️⃣ 花束、2️⃣ 蛋糕)
+    // 情況 3: 同時包含花束與蛋糕（自動支援「花在前、蛋糕在後」與「蛋糕在前、花在後」兩種順序）
+    const stripB = (s) => (s || '').trim().replace(/^[•·‧↳\-\*▪▸►]+\s*/, '').trim();
+    const isCakeStartLine = (l) => /^(?:【蛋糕訂購資訊】|蛋糕訂購資訊|🎂|客製化蛋糕|圖款|愛心造型|漢堡盒|蛋糕體|蛋糕尺寸|蛋糕口味|尺寸|口味|托盤寫|托盤題字|英文題字|中文題字|題字)(?:[：:\s]|$)/.test(l);
+    const isFlowerStartLine = (l) => /^(?:【WUYI門市花束預訂單】|【.*花.*】|💐|精緻包裝花束|透明包裝花束|透包花束|花束|永生花|乾燥花|盆花|桌花|花禮|花盒|鮮花預算|想要的預算|鮮花色系|花材色系)/.test(l);
+
+    let flowerStartIdx = -1;
     let cakeStartIdx = -1;
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i].trim();
-      if (/^2️⃣/.test(line)) {
-        cakeStartIdx = i;
-        break;
+      const cleanL = stripB(lines[i]);
+      if (!cleanL) continue;
+      if (flowerStartIdx === -1 && isFlowerStartLine(cleanL)) {
+        flowerStartIdx = i;
       }
-      if (/^(圖款|愛心造型|蛋糕體|蛋糕尺寸|托盤寫|托盤題字|英文題字|中文題字|題字)[：:\s]/.test(line) && i > 0) {
+      if (cakeStartIdx === -1 && isCakeStartLine(cleanL)) {
         cakeStartIdx = i;
-        break;
       }
     }
 
-    if (cakeStartIdx > 0) {
-      const flowerLines = lines.slice(0, cakeStartIdx).map(l => l.trimEnd());
-      const cakeLines = lines.slice(cakeStartIdx).map(l => l.trimEnd());
+    // 處理「2️⃣」標記在花/蛋糕標題前一行的情況
+    if (cakeStartIdx > 0 && /^2️⃣/.test(stripB(lines[cakeStartIdx - 1]))) {
+      cakeStartIdx = cakeStartIdx - 1;
+    }
+    if (flowerStartIdx > 0 && /^2️⃣/.test(stripB(lines[flowerStartIdx - 1]))) {
+      flowerStartIdx = flowerStartIdx - 1;
+    }
 
-      const flowerPart = flowerLines.join('\n').trim();
-      const cakePart = cakeLines.join('\n').trim();
+    // 備援：若未偵測到標題但有 2️⃣，以 2️⃣ 為分界
+    if (cakeStartIdx <= 0 && flowerStartIdx <= 0) {
+      for (let i = 1; i < lines.length; i++) {
+        if (/^2️⃣/.test(stripB(lines[i]))) {
+          cakeStartIdx = i;
+          break;
+        }
+      }
+    }
 
+    if (cakeStartIdx > 0 && (flowerStartIdx === -1 || flowerStartIdx < cakeStartIdx)) {
+      const flowerPart = lines.slice(0, cakeStartIdx).map(l => l.trimEnd()).join('\n').trim();
+      const cakePart = lines.slice(cakeStartIdx).map(l => l.trimEnd()).join('\n').trim();
+      return {
+        flowerText: flowerPart || '無',
+        cakeText: cakePart || '無'
+      };
+    }
+
+    if (flowerStartIdx > 0 && cakeStartIdx !== -1 && cakeStartIdx < flowerStartIdx) {
+      const cakePart = lines.slice(0, flowerStartIdx).map(l => l.trimEnd()).join('\n').trim();
+      const flowerPart = lines.slice(flowerStartIdx).map(l => l.trimEnd()).join('\n').trim();
       return {
         flowerText: flowerPart || '無',
         cakeText: cakePart || '無'

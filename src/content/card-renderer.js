@@ -142,7 +142,7 @@ const CardRenderer = {
         startIdx = 1;
       }
 
-      const defaultHeader = `${numEmoji} ${isFlower ? '💐精緻包裝花束' : '🎂客製化蛋糕'}`;
+      const defaultHeader = `${numEmoji} ${isFlower ? '💐花藝訂單' : '🎂客製化蛋糕'}`;
       let hasHeader = false;
 
       for (let i = startIdx; i < lines.length; i++) {
@@ -702,7 +702,7 @@ const CardRenderer = {
       let placedImgs = false;
       let startIdx = 0;
       let hasHeader = false;
-      const defaultHeader = `${numEmoji} ${isFlower ? '💐精緻包裝花束' : '🎂客製化蛋糕'}`;
+      const defaultHeader = `${numEmoji} ${isFlower ? '💐花藝訂單' : '🎂客製化蛋糕'}`;
       const itemPlainLines = [];
 
       if (lines[0] && lines[0].trim() === '加單') {

@@ -123,14 +123,16 @@ async function runTests() {
     console.log('✅ Test 7 passed: Cross-year 2026->2027 date inference & monthly/weekly/daily dashboard verified');
   }
 
-  // 8. Feature #1 (failed-sync retry queue) & Feature #2 (pre-flight validation) in content.js & popup.js
+  // 8. Feature #1 (failed-sync retry queue), #2 (pre-flight validation), no hardcoded 💐精緻包裝花束💐, and flower+cake companion merge
   for (const relPath of ['src/content/content.js', 'src/popup/popup.js']) {
     const src = fs.readFileSync(path.join(__dirname, '..', relPath), 'utf8');
     assert.ok(src.includes('wuyi_failed_sync_queue'), `${relPath} must implement failed-sync queue`);
     assert.ok(src.includes('btnRetryFailedSync'), `${relPath} must wire retry-only cloud button`);
     assert.ok(src.includes('function validateOrderBeforeSend('), `${relPath} must implement pre-flight validation`);
+    assert.ok(!src.includes('💐精緻包裝花束💐\\n'), `${relPath} must NOT forcibly prepend 💐精緻包裝花束💐 to flower notes`);
+    assert.ok(src.includes('已自動合併同日「花束＋蛋糕」'), `${relPath} must auto-merge same-day companion flower+cake orders`);
   }
-  console.log('✅ Test 8 passed: Feature #1 failed-sync queue & Feature #2 pre-flight validation verified');
+  console.log('✅ Test 8 passed: Feature #1, #2, clean floral header, and flower+cake auto-merge verified');
 
   console.log('🎉 All timeout resilience & cloud sync tests passed!');
 }

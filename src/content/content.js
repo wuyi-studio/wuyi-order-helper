@@ -1124,11 +1124,50 @@
 
     // 1. 依需求分成 1️⃣花束 與 2️⃣蛋糕 兩大部分填入對應文字框 (無該項目則填寫「無」)
     const cleanText = Ext.cleanOrderTextWithoutPricing(text);
-    const split = Ext.splitOrderText(cleanText);
+    let split = Ext.splitOrderText(cleanText);
+    let parsedMain = Ext.parseOrderText(cleanText);
+    let mergedCompanion = null;
+
+    // 若客人分兩則訊息下單（例如一則花束預訂單 + 一則蛋糕訂購單），自動合併同日的另一品項！
+    const isSingleFlower = split.flowerText && split.flowerText !== '無' && (!split.cakeText || split.cakeText === '無');
+    const isSingleCake = split.cakeText && split.cakeText !== '無' && (!split.flowerText || split.flowerText === '無');
+    if ((isSingleFlower || isSingleCake) && orderCandidates.length > 1) {
+      const mainDateTag = (parsedMain.pickup && parsedMain.pickup.dateTag) || '';
+      for (let j = orderCandidates.length - 1; j >= 0; j--) {
+        if (j === index) continue;
+        const otherClean = Ext.cleanOrderTextWithoutPricing(orderCandidates[j].text);
+        const otherSplit = Ext.splitOrderText(otherClean);
+        const otherParsed = Ext.parseOrderText(otherClean);
+        const otherDateTag = (otherParsed.pickup && otherParsed.pickup.dateTag) || '';
+        const dateMatches = (mainDateTag && otherDateTag)
+          ? (mainDateTag === otherDateTag)
+          : (Math.abs(j - index) === 1);
+        if (!dateMatches) continue;
+
+        if (isSingleFlower && otherSplit.cakeText && otherSplit.cakeText !== '無') {
+          split = { flowerText: split.flowerText, cakeText: otherSplit.cakeText };
+          mergedCompanion = orderCandidates[j];
+          break;
+        }
+        if (isSingleCake && otherSplit.flowerText && otherSplit.flowerText !== '無') {
+          split = { flowerText: otherSplit.flowerText, cakeText: split.cakeText };
+          mergedCompanion = orderCandidates[j];
+          break;
+        }
+      }
+    }
+
     if (txtFlowerOrder) txtFlowerOrder.value = split.flowerText;
     if (txtCakeOrder) txtCakeOrder.value = split.cakeText;
 
-    state.orderState = Ext.parseOrderText(cleanText);
+    const effectiveCombined = mergedCompanion
+      ? `${split.flowerText}\n\n${split.cakeText}`
+      : cleanText;
+    state.orderState = Ext.parseOrderText(effectiveCombined);
+    if (mergedCompanion) {
+      state.orderState.orderType = 'combined';
+      showToast('💐🎂 已自動合併同日「花束＋蛋糕」兩筆訂單！');
+    }
     if (inputDateTag) {
       inputDateTag.value = state.orderState.pickup.dateTag || (Ext && Ext.formatWuyiDate(state.orderState.pickup.date)) || state.orderState.pickup.date || '';
     }
@@ -1143,8 +1182,10 @@
       }, 2000);
     } catch (e) {}
 
-    // 3. 尋找金額明細：優先提取「訂購人電話」下方的內容
-    let foundPricingText = Ext.extractPricingFromOrderText(text);
+    // 3. 尋找金額明細：優先提取「訂購人電話」下方的內容（若有合併另一筆則一併彙整）
+    const p1 = Ext.extractPricingFromOrderText(text);
+    const p2 = mergedCompanion ? Ext.extractPricingFromOrderText(mergedCompanion.text) : '';
+    let foundPricingText = [p1, p2].filter(Boolean).join('\n');
     if (!foundPricingText) {
       if (Ext.isPricingFormat(text)) {
         foundPricingText = text;
@@ -1682,14 +1723,16 @@
     clean = clean.replace(/^[1-9🔟]️⃣\s*/, '').trim();
 
     if (type === 'flower') {
-      if (!/^(💐|精緻包裝花束|花束)/.test(clean)) {
-        return `${numEmoji} 💐精緻包裝花束💐\n${clean}`;
-      } else {
-        return `${numEmoji} ${clean}`;
+      // 不再強制加上「💐精緻包裝花束💐」，保留顧客實際訂購的花藝品項與標題
+      if (/^【/.test(clean)) {
+        return `${numEmoji}\n${clean}`;
       }
+      return `${numEmoji} ${clean}`;
     } else {
-      if (!/^(🎂|客製化蛋糕|蛋糕|圖款)/.test(clean)) {
+      if (!/^(🎂|客製化蛋糕|蛋糕|圖款|【)/.test(clean)) {
         return `${numEmoji} 🎂客製化蛋糕🎂\n${clean}`;
+      } else if (/^【/.test(clean)) {
+        return `${numEmoji}\n${clean}`;
       } else {
         return `${numEmoji} ${clean}`;
       }

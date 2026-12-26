@@ -294,6 +294,31 @@ Raini
   const parsedNewFloralPricing = Extractor.parsePricingText(extractedNewFloralPricing);
   assert.strictEqual(parsedNewFloralPricing.total, 2000, 'parsePricingText should parse total = 2000');
 
+  // ==========================================
+  // Test Case 7: Combined Flower + Cake (Both Orders: Flower-first & Cake-first)
+  // ==========================================
+  console.log('Testing Case 7: Combined Flower + Cake in Either Order');
+  const cakeFirstCombined = `【蛋糕訂購資訊】
+圖款
+蛋糕尺寸：4吋
+蛋糕口味：伯爵戚風+布丁
+
+【WUYI門市花束預訂單】
+•精緻包裝花束 $1,500
+↳ 花材色系:粉白 / 包裝紙:米白
+•取貨日期：2026-12-28
+•取貨時間：15:00
+•取貨地址：台南市中西區友愛街93號
+•訂購姓名：林小美
+•LINE名稱：mei
+•聯絡電話：0912345678`;
+
+  const splitCakeFirst = Extractor.splitOrderText(cakeFirstCombined);
+  assert.ok(splitCakeFirst.cakeText.includes('蛋糕尺寸：4吋'), 'Cake-first combined order must capture cakeText');
+  assert.ok(splitCakeFirst.flowerText.includes('精緻包裝花束'), 'Cake-first combined order must capture flowerText');
+  assert.ok(!splitCakeFirst.cakeText.includes('精緻包裝花束'), 'cakeText must not swallow flower section');
+  assert.ok(!splitCakeFirst.flowerText.includes('蛋糕尺寸：4吋'), 'flowerText must not swallow cake section');
+
   console.log('✅ All Extractor Engine tests passed successfully!');
 }
 
