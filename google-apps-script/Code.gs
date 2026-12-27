@@ -188,7 +188,7 @@ function doPost(e) {
                 matchedOrders.push({
                   sheet: "雲端小卡",
                   row: 0,
-                  date: Utilities.formatDate(new Date(), "GMT+8", "yyyy") + "-" + foundTag.substring(0, 2) + "-" + foundTag.substring(2, 4),
+                  date: inferSmartYear(foundTag.substring(0, 2)) + "-" + foundTag.substring(0, 2) + "-" + foundTag.substring(2, 4),
                   dateTag: foundTag,
                   time: "",
                   customerName: cleanQueryName,
