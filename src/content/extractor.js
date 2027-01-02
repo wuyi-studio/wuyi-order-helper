@@ -58,7 +58,14 @@ const Extractor = {
     // 6. 訂購人電話 / 聯絡電話 (例：訂購人電話：0900000001、•聯絡電話：0900000002、電話：...)
     const hasCustomerPhone = /(?:訂購人|聯絡|取貨人|收件人)?(?:的)?(?:電話|手機)\s*[：:]/.test(text) || /訂購人電話|聯絡電話/.test(text);
 
-    return Boolean(hasPickupDate && hasPickupTime && hasPickupLocation && hasLineName && hasCustomerName && hasCustomerPhone);
+    if (!(hasPickupDate && hasPickupTime && hasPickupLocation && hasLineName && hasCustomerName && hasCustomerPhone)) {
+      return false;
+    }
+
+    // 7. 排除門市發給客人的「空白訂購範本」（欄位標籤全空、沒有任何已填的電話數字或日期數字）
+    const hasFilledPhone = /(?:電話|手機)\s*[：:]\s*[\d\-\s]{7,}/.test(text) || /\b09\d{2}[-\s]?\d{3}[-\s]?\d{3}\b/.test(text);
+    const hasFilledDate = /(?:取貨|自取|送花|配送|預約)?日期\s*[：:]\s*[^\n]*\d{1,2}/.test(text);
+    return Boolean(hasFilledPhone || hasFilledDate);
   },
 
   /**

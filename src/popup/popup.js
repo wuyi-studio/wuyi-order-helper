@@ -585,16 +585,20 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    // 先清空前一張訂單殘留的圖片，再載入本筆（及合併另一筆）的圖片
-    state.images.flower = [null, null];
-    state.images.cake = [null, null, null];
-    state.images.addon = [null];
-    renderGroupBoxes('flower');
-    renderGroupBoxes('cake');
-    renderGroupBoxes('addon');
+    // 若未勾選「保留圖重抓」，先清空前一張訂單殘留的圖片，再載入本筆（及合併另一筆）的高畫質圖片
+    const chkKeepImgs = document.getElementById('chkKeepImagesOnScrape');
+    const keepExistingImgs = Boolean(chkKeepImgs && chkKeepImgs.checked);
+    if (!keepExistingImgs) {
+      state.images.flower = [null, null];
+      state.images.cake = [null, null, null];
+      state.images.addon = [null];
+      renderGroupBoxes('flower');
+      renderGroupBoxes('cake');
+      renderGroupBoxes('addon');
+    }
 
-    const mergedImageUrls = [...(cand.imageUrls || [])];
-    if (mergedCompanion && Array.isArray(mergedCompanion.imageUrls)) {
+    const mergedImageUrls = keepExistingImgs ? [] : [...(cand.imageUrls || [])];
+    if (!keepExistingImgs && mergedCompanion && Array.isArray(mergedCompanion.imageUrls)) {
       mergedCompanion.imageUrls.forEach(u => {
         if (!mergedImageUrls.includes(u)) mergedImageUrls.push(u);
       });
@@ -1523,6 +1527,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const allItems = getAllOrderItems();
         const flowerText = getFlowerOrderText();
         const cakeText = getCakeOrderText();
+        const chkRevision = document.getElementById('chkOrderRevision');
+        const isOrderRevision = Boolean(chkRevision && chkRevision.checked);
+        const revNow = new Date();
+        const revisionBadgeText = isOrderRevision
+          ? `⚠️ 已修改（${String(revNow.getMonth() + 1).padStart(2, '0')}/${String(revNow.getDate()).padStart(2, '0')} ${String(revNow.getHours()).padStart(2, '0')}:${String(revNow.getMinutes()).padStart(2, '0')} 更新，請以此張為準）`
+          : '';
+
         const canvas = await Renderer.renderCard(state.orderState, {
           items: allItems,
           flowerText,
@@ -1530,7 +1541,8 @@ document.addEventListener('DOMContentLoaded', () => {
           flowerImages: safeImgs.flower,
           cakeImages: safeImgs.cake,
           addonImages: safeImgs.addon,
-          addonImage: safeImgs.primaryAddon
+          addonImage: safeImgs.primaryAddon,
+          revisionBadge: revisionBadgeText
         });
         const lineName = (state.orderState.customer.lineName || state.orderState.customer.name || '客戶').trim().replace(/[\/\\:*?"<>|]/g, '_');
         const filename = buildCardFilename(dateTag, pickupTime, lineName);
@@ -1663,9 +1675,16 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         const clientAlreadyUploaded = Boolean(storedCache && storedCache[uploadCacheKey]);
 
+        // 【防洗圖】檢查小幫手目前是否有放任何截圖；若無截圖且非改單模式，通知雲端保留原有的含圖小卡不覆蓋！
+        const hasAnyUploadedImages = allItems.some(it => (it.images && it.images.length > 0) || (it.addonImages && it.addonImages.length > 0)) ||
+                                     safeImgs.flower.length > 0 || safeImgs.cake.length > 0 || safeImgs.addon.length > 0;
+
         // 同時自動同步至 Google 試算表與上傳雲端小卡至 Google Drive
         const oldTagForSync = (isReschedule && !(rescheduleDecision && rescheduleDecision.manualDelete)) ? oldDateTagToDelete : null;
-        const syncPromise = autoSyncToGoogleSheets(true, oldTagForSync, '⏳ 待複查');
+        const syncPromise = autoSyncToGoogleSheets(true, oldTagForSync, isOrderRevision ? '🔄 已修改待複查' : '⏳ 待複查', {
+          isOrderRevision,
+          hasNewImage: hasAnyUploadedImages
+        });
 
         if (!webhookUrl) {
           await syncPromise;
@@ -1673,17 +1692,13 @@ document.addEventListener('DOMContentLoaded', () => {
           return;
         }
 
-        // 【防洗圖】檢查小幫手目前是否有放任何截圖；若無截圖，通知雲端保留原有的含圖小卡不覆蓋！
-        const hasAnyUploadedImages = allItems.some(it => (it.images && it.images.length > 0) || (it.addonImages && it.addonImages.length > 0)) ||
-                                     safeImgs.flower.length > 0 || safeImgs.cake.length > 0 || safeImgs.addon.length > 0;
-
         if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
           let uploadDataUrl = dataUrl;
           try {
-            if (canvas.width > 900 && typeof document !== 'undefined') {
-              const scale = 900 / canvas.width;
+            if (canvas.width > 1160 && typeof document !== 'undefined') {
+              const scale = 1160 / canvas.width;
               const uploadCanvas = document.createElement('canvas');
-              uploadCanvas.width = 900;
+              uploadCanvas.width = 1160;
               uploadCanvas.height = Math.max(1, Math.round(canvas.height * scale));
               const uctx = uploadCanvas.getContext('2d');
               if (uctx) {
@@ -1701,9 +1716,14 @@ document.addEventListener('DOMContentLoaded', () => {
             deleteOldDateTag: (isReschedule && !(rescheduleDecision && rescheduleDecision.manualDelete)) ? oldDateTagToDelete : null,
             oldDateTag: (isReschedule && !(rescheduleDecision && rescheduleDecision.manualDelete)) ? oldDateTagToDelete : null,
             lineName: lineName,
-            preserveExistingIfNoPhoto: !hasAnyUploadedImages,
+            preserveExistingIfNoPhoto: !hasAnyUploadedImages && !isOrderRevision,
+            forceOverwrite: isOrderRevision,
+            isOrderRevision: isOrderRevision,
             base64Image: uploadDataUrl
           };
+          if (chkRevision && chkRevision.checked) {
+            chkRevision.checked = false;
+          }
           chrome.runtime.sendMessage({
             action: 'uploadToGoogleDrive',
             url: webhookUrl,
@@ -2163,7 +2183,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
   }
 
-  async function autoSyncToGoogleSheets(forceSync = false, deleteOldDateTag = null, reviewStatus = null) {
+  async function autoSyncToGoogleSheets(forceSync = false, deleteOldDateTag = null, reviewStatus = null, extraFlags = {}) {
     try {
       const cfg = await new Promise((resolve) => {
         if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
@@ -2254,6 +2274,8 @@ document.addEventListener('DOMContentLoaded', () => {
         filename: filenameVal,
         reviewStatus: finalReviewStatus,
         nikkiChecked: finalReviewStatus.includes('已複查'),
+        isOrderRevision: Boolean(extraFlags && extraFlags.isOrderRevision),
+        hasNewImage: Boolean(extraFlags && extraFlags.hasNewImage),
         rawText: state.orderState.rawText || [getCombinedOrderText(), (txtPricing ? txtPricing.value : '')].filter(Boolean).join('\n\n')
       };
 
@@ -2702,13 +2724,16 @@ function scrapeLineChatInPage() {
     const hasLineName = /(?:訂購人(?:的)?\s*)?(?:LINE|line)\s*(?:名稱|暱稱|帳號)/i.test(str);
     const hasCustomerName = /(?:訂購人|訂購|取貨人|收件人|聯絡人)\s*姓名\s*[：:]?/.test(str) || /(?:^|\n)\s*[•·‧↳\-\*]?\s*(?:訂購人|訂購)?姓名\s*[：:]/m.test(str);
     const hasCustomerPhone = /(?:訂購人|聯絡|取貨人|收件人)?(?:的)?(?:電話|手機)\s*[：:]/.test(str) || /訂購人電話|聯絡電話/.test(str);
-    return Boolean(hasPickupDate && hasPickupTime && hasPickupLocation && hasLineName && hasCustomerName && hasCustomerPhone);
+    if (!(hasPickupDate && hasPickupTime && hasPickupLocation && hasLineName && hasCustomerName && hasCustomerPhone)) return false;
+    const hasFilledPhone = /(?:電話|手機)\s*[：:]\s*[\d\-\s]{7,}/.test(str) || /\b09\d{2}[-\s]?\d{3}[-\s]?\d{3}\b/.test(str);
+    const hasFilledDate = /(?:取貨|自取|送花|配送|預約)?日期\s*[：:]\s*[^\n]*\d{1,2}/.test(str);
+    return Boolean(hasFilledPhone || hasFilledDate);
   };
 
   for (const el of elements) {
     if (!isInsideChatDialogue(el)) continue;
     const text = (el.innerText || '').trim();
-    if (!text) continue;
+    if (!text || text.length > 2500) continue;
 
     // 重新設定：必須同時具備 取貨日期、取貨時間、自取地點、訂購人 LINE 名稱、訂購人姓名、訂購人電話 才能選入！
     if (hasAllOrderRequiredFields(text)) {
@@ -2751,21 +2776,36 @@ function scrapeLineChatInPage() {
     return 0;
   });
 
-  // 整理所有候選對話的文字與圖片
+  // 整理所有候選對話的文字與圖片（含相鄰 ±2 則訊息泡泡的參考圖與高畫質原圖來源）
+  const extractBestImgSrc = (img) => {
+    if (!img) return '';
+    if (img.naturalWidth > 0 && img.naturalHeight > 0 && img.naturalWidth < 60 && img.naturalHeight < 60) return '';
+    return (img.dataset && (img.dataset.original || img.dataset.src)) || img.currentSrc || img.src || '';
+  };
+
   const candidates = unique.map(item => {
     const images = [];
-    item.el.querySelectorAll('img').forEach(img => {
-      if (isValidChatImage(img.src) && !images.includes(img.src)) {
-        images.push(img.src);
-      }
-    });
-    const parentContainer = item.el.parentElement;
-    if (parentContainer) {
-      parentContainer.querySelectorAll('img').forEach(img => {
-        if (isValidChatImage(img.src) && !images.includes(img.src)) {
-          images.push(img.src);
+    const scanNode = (node) => {
+      if (!node || !node.querySelectorAll) return;
+      node.querySelectorAll('img').forEach(img => {
+        const src = extractBestImgSrc(img);
+        if (isValidChatImage(src) && !images.includes(src)) {
+          images.push(src);
         }
       });
+    };
+    scanNode(item.el);
+    const rowContainer = item.el.closest('[class*="message"], [class*="chat-item"], [data-testid*="message"], li') || item.el.parentElement;
+    scanNode(rowContainer);
+    if (rowContainer) {
+      let prev = rowContainer.previousElementSibling;
+      for (let step = 0; step < 2 && prev; step++, prev = prev.previousElementSibling) {
+        if (isInsideChatDialogue(prev)) scanNode(prev);
+      }
+      let next = rowContainer.nextElementSibling;
+      for (let step = 0; step < 2 && next; step++, next = next.nextElementSibling) {
+        if (isInsideChatDialogue(next)) scanNode(next);
+      }
     }
     return {
       text: item.text,

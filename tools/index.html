@@ -835,7 +835,14 @@ const Extractor = {
     // 6. 訂購人電話 / 聯絡電話 (例：訂購人電話：0900000001、•聯絡電話：0900000002、電話：...)
     const hasCustomerPhone = /(?:訂購人|聯絡|取貨人|收件人)?(?:的)?(?:電話|手機)\s*[：:]/.test(text) || /訂購人電話|聯絡電話/.test(text);
 
-    return Boolean(hasPickupDate && hasPickupTime && hasPickupLocation && hasLineName && hasCustomerName && hasCustomerPhone);
+    if (!(hasPickupDate && hasPickupTime && hasPickupLocation && hasLineName && hasCustomerName && hasCustomerPhone)) {
+      return false;
+    }
+
+    // 7. 排除門市發給客人的「空白訂購範本」（欄位標籤全空、沒有任何已填的電話數字或日期數字）
+    const hasFilledPhone = /(?:電話|手機)\s*[：:]\s*[\d\-\s]{7,}/.test(text) || /\b09\d{2}[-\s]?\d{3}[-\s]?\d{3}\b/.test(text);
+    const hasFilledDate = /(?:取貨|自取|送花|配送|預約)?日期\s*[：:]\s*[^\n]*\d{1,2}/.test(text);
+    return Boolean(hasFilledPhone || hasFilledDate);
   },
 
   /**
@@ -921,24 +928,32 @@ const Extractor = {
       }
     }
 
-    // 結構化門市預訂單：僅過濾掉末尾「預估應付總額」與「我已詳閱並同意...」聲明，保留完整訂購與品項規格
-    let cutIdx = lines.length;
+    // 結構化門市預訂單：
+    // 若「預估應付總額」或「我已詳閱並同意」後方已無其他訂單內容，則從該處截斷至末尾；
+    // 若後方仍有訂單內容（例如 1️⃣ 花束預估應付總額 後接著 2️⃣ 蛋糕＋取貨資訊＋訂購人資訊），
+    // 則僅移除該金額/條款行與緊鄰分隔線，完整保留後續的蛋糕與訂購人資訊！
+    const hasBodyPattern = /(?:2️⃣|圖款|蛋糕尺寸|蛋糕口味|題字|取貨日期|自取日期|取貨時間|自取地點|取貨地址|訂購人|聯絡電話|訂購姓名)/i;
+    const isSeparator = (s) => /^[\s\-－—=＝_]+$/.test((s || '').trim());
+    const resultLines = [];
     for (let i = 0; i < lines.length; i++) {
       const t = lines[i].trim();
       if (/^(?:預估應付總額|應付總額)\s*[：:]/.test(t) || /^我已詳閱並同意/.test(t)) {
-        cutIdx = i;
-        // 若前一行是純分隔線（－－－－－），一併移除
-        while (cutIdx > 0 && /^[\s\-－—=＝_]+$/.test(lines[cutIdx - 1].trim())) {
-          cutIdx--;
+        const remaining = lines.slice(i + 1).map(l => l.trim()).filter(Boolean);
+        const hasMoreOrderBody = remaining.some(l => hasBodyPattern.test(l));
+        while (resultLines.length > 0 && isSeparator(resultLines[resultLines.length - 1])) {
+          resultLines.pop();
         }
-        break;
+        if (!hasMoreOrderBody) {
+          break;
+        }
+        while (i + 1 < lines.length && isSeparator(lines[i + 1])) {
+          i++;
+        }
+        continue;
       }
+      resultLines.push(lines[i]);
     }
-    if (cutIdx < lines.length) {
-      return lines.slice(0, cutIdx).join('\n').trim();
-    }
-
-    return text.trim();
+    return resultLines.join('\n').trim();
   },
 
   /**

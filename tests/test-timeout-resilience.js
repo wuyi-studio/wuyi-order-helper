@@ -134,6 +134,29 @@ async function runTests() {
   }
   console.log('✅ Test 8 passed: Feature #1, #2, clean floral header, and flower+cake auto-merge verified');
 
+  // 9. HD LINE image URL upgrade, blank template rejection, and order revision mode / same-fileId Drive update
+  {
+    const hdList = sw.getHdLineImageCandidates('https://chat.line.biz/api/v1/bots/123/messages/456/content/preview');
+    assert.strictEqual(hdList[0], 'https://chat.line.biz/api/v1/bots/123/messages/456/content', 'Must upgrade /content/preview to /content first');
+    assert.strictEqual(hdList[1], 'https://chat.line.biz/api/v1/bots/123/messages/456/content/preview', 'Must keep original URL as fallback');
+
+    const Extractor = require('../src/content/extractor.js');
+    const blankTemplate = `取貨日期：\n取貨時間：\n自取地點：台南市中西區友愛街93號\n訂購人LINE名稱：\n訂購人姓名：\n訂購人電話：`;
+    assert.strictEqual(Extractor.hasAllOrderRequiredFields(blankTemplate), false, 'Blank shop template must NOT be grabbed as an order');
+
+    const gas = fs.readFileSync(path.join(__dirname, '..', 'google-apps-script/Code.gs'), 'utf8');
+    assert.ok(gas.includes('upload/drive/v3/files/'), 'Code.gs must support same-fileId in-place Drive update');
+    assert.ok(gas.includes('🔄 已修改待複查'), 'Code.gs must mark modified orders as 🔄 已修改待複查');
+
+    for (const relPath of ['src/content/content.js', 'src/popup/popup.js']) {
+      const src = fs.readFileSync(path.join(__dirname, '..', relPath), 'utf8');
+      assert.ok(src.includes('chkOrderRevision'), `${relPath} must wire revision mode checkbox`);
+      assert.ok(src.includes('chkKeepImagesOnScrape'), `${relPath} must wire keep-images-on-scrape checkbox`);
+      assert.ok(src.includes('forceOverwrite: isOrderRevision'), `${relPath} must pass forceOverwrite on revision`);
+    }
+    console.log('✅ Test 9 passed: HD LINE image upgrade, blank template filter, revision mode & same-fileId update verified');
+  }
+
   console.log('🎉 All timeout resilience & cloud sync tests passed!');
 }
 

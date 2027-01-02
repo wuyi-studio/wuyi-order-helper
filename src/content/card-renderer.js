@@ -118,6 +118,12 @@ const CardRenderer = {
     let totalH = 40; // 頂部留白
     const plan = [];
 
+    // 若為「改單/改款更新」模式，於小卡最頂部加上醒目紅色修改徽章，避免現場做成舊款
+    if (options.revisionBadge) {
+      plan.push({ type: 'revision_badge', text: String(options.revisionBadge), height: 42 });
+      totalH += 42;
+    }
+
     const activeItems = items.filter(it => (it.text && it.text !== '無') || (it.images && it.images.length > 0) || (it.addonImages && it.addonImages.length > 0));
 
     activeItems.forEach((item, itemIdx) => {
@@ -258,6 +264,19 @@ const CardRenderer = {
 
     for (const item of plan) {
       if (item.type === 'empty') {
+        curY += item.height;
+        continue;
+      }
+
+      // 「已修改」醒目頂部徽章
+      if (item.type === 'revision_badge') {
+        this._drawRoundRect(ctx, paddingX, curY, contentW, 32, 6, '#fee2e2');
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(paddingX, curY, contentW, 32);
+        ctx.fillStyle = '#b91c1c';
+        ctx.font = 'bold 15px -apple-system, BlinkMacSystemFont, "PingFang TC", sans-serif';
+        ctx.fillText(item.text, paddingX + 12, curY + 16);
         curY += item.height;
         continue;
       }

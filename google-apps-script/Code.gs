@@ -481,8 +481,8 @@ function doPost(e) {
         }
       }
 
-      // 【防洗圖】若為 NIKKI 複查且小幫手未放截圖 (preserveExistingIfNoPhoto)，而雲端當日已有該客人的含圖小卡，直接保留雲端原圖不覆蓋！
-      if (data.preserveExistingIfNoPhoto && sameCustomerFilesInDay.length > 0) {
+      // 【防洗圖】若小幫手未放截圖 (preserveExistingIfNoPhoto) 且非「改單/改款強制覆蓋」模式，保留雲端原圖不覆蓋
+      if (data.preserveExistingIfNoPhoto && !data.forceOverwrite && !data.isOrderRevision && sameCustomerFilesInDay.length > 0) {
         var keptFile = sameCustomerFilesInDay[0];
         if (keptFile.getName() !== uploadFilename) {
           try { keptFile.setName(uploadFilename); } catch (_) {}
@@ -506,35 +506,72 @@ function doPost(e) {
         })).setMimeType(ContentService.MimeType.JSON);
       }
 
-      // 覆蓋更新舊檔 (包含同日改時間的舊時間小卡)：將舊檔案移至垃圾桶，確保同日同客人只留最新一張
-      if (isDuplicate) {
-        for (var sfIdx = 0; sfIdx < sameCustomerFilesInDay.length; sfIdx++) {
-          try {
-            sameCustomerFilesInDay[sfIdx].setTrashed(true);
-          } catch (trashErr) {
-            console.warn("oldFile setTrashed warning: " + trashErr.toString());
-          }
-        }
-        if (rootFolder) {
-          var rootOldFiles = rootFolder.getFilesByName(uploadFilename);
-          while (rootOldFiles.hasNext()) {
-            try {
-              rootOldFiles.next().setTrashed(true);
-            } catch (rErr) {
-              console.warn("rootOldFiles setTrashed warning: " + rErr.toString());
-            }
-          }
-        }
-      }
-
       var rawImgStr = String(data.base64Image || "");
       var mimeMatch = rawImgStr.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,/);
       var imgMimeType = mimeMatch ? mimeMatch[1] : "image/png";
       var base64Data = rawImgStr.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, "");
       var decodedBytes = Utilities.base64Decode(base64Data);
       var imgBlob = Utilities.newBlob(decodedBytes, imgMimeType, uploadFilename);
-      var driveFile = dayFolder.createFile(imgBlob);
-      driveFile.setName(uploadFilename);
+
+      // 【同 fileId 原地覆寫】若當日已有該客人舊小卡，優先透過 Drive v3 REST API 原地更新內容，
+      // 保留相同 fileId 讓 Google 行事曆既有連結永不破圖，並清除多餘重複檔！
+      var driveFile = null;
+      var updatedInPlace = false;
+      if (isDuplicate && sameCustomerFilesInDay.length > 0) {
+        var primaryOldFile = sameCustomerFilesInDay[0];
+        var primaryOldId = primaryOldFile.getId();
+        try {
+          var patchResp = UrlFetchApp.fetch(
+            "https://www.googleapis.com/upload/drive/v3/files/" + encodeURIComponent(primaryOldId) + "?uploadType=media",
+            {
+              method: "patch",
+              contentType: imgMimeType,
+              payload: decodedBytes,
+              headers: { Authorization: "Bearer " + ScriptApp.getOAuthToken() },
+              muteHttpExceptions: true
+            }
+          );
+          if (patchResp.getResponseCode() >= 200 && patchResp.getResponseCode() < 300) {
+            updatedInPlace = true;
+            driveFile = primaryOldFile;
+            if (driveFile.getName() !== uploadFilename) {
+              try { driveFile.setName(uploadFilename); } catch (_) {}
+            }
+            // 若當日資料夾有多於 1 張同客人舊圖，清理多餘檔案只留這張原地更新的
+            for (var extraIdx = 1; extraIdx < sameCustomerFilesInDay.length; extraIdx++) {
+              try { sameCustomerFilesInDay[extraIdx].setTrashed(true); } catch (_) {}
+            }
+          }
+        } catch (inPlaceErr) {
+          console.warn("In-place Drive update fallback to recreate: " + inPlaceErr.toString());
+        }
+      }
+
+      // 若無舊檔或原地覆寫不支援，走標準新建檔案並清理舊檔
+      if (!updatedInPlace) {
+        if (isDuplicate) {
+          for (var sfIdx = 0; sfIdx < sameCustomerFilesInDay.length; sfIdx++) {
+            try {
+              sameCustomerFilesInDay[sfIdx].setTrashed(true);
+            } catch (trashErr) {
+              console.warn("oldFile setTrashed warning: " + trashErr.toString());
+            }
+          }
+        }
+        driveFile = dayFolder.createFile(imgBlob);
+        driveFile.setName(uploadFilename);
+      }
+
+      if (isDuplicate && rootFolder) {
+        var rootOldFiles = rootFolder.getFilesByName(uploadFilename);
+        while (rootOldFiles.hasNext()) {
+          try {
+            rootOldFiles.next().setTrashed(true);
+          } catch (rErr) {
+            console.warn("rootOldFiles setTrashed warning: " + rErr.toString());
+          }
+        }
+      }
 
       // 設定公開檢視權限，讓 Google 行事曆點擊或預覽時直接顯示圖片
       try {
@@ -551,11 +588,12 @@ function doPost(e) {
 
       return ContentService.createTextOutput(JSON.stringify({
         status: "success",
-        action: "uploaded",
+        action: updatedInPlace ? "updated_in_place" : "uploaded",
+        updatedInPlace: updatedInPlace,
         fileId: fileId,
         filename: uploadFilename,
         isDuplicate: isDuplicate,
-        duplicateWarning: isDuplicate ? ("⚠️ 雲端已存在同名檔案【" + uploadFilename + "】！已覆蓋更新") : null,
+        duplicateWarning: isDuplicate ? ("⚠️ 雲端已存在同名檔案【" + uploadFilename + "】！" + (updatedInPlace ? "已原地更新（日曆連結不變）" : "已覆蓋更新")) : null,
         year: yearStr,
         month: monthStr,
         day: dayStr,
@@ -901,22 +939,40 @@ function doPost(e) {
 
     var targetRow = foundRow > 0 ? foundRow : (lastRow + 1);
     if (foundRow > 0) {
-      // 【防退回保護】若試算表該筆原本已經是「✅ 已複查」，而人員再次點擊複製小卡(傳入待複查)但核心內容完全沒變，保留「✅ 已複查」不退回！
-      if (colMap.reviewStatus && String(reviewStatus).indexOf("待複查") >= 0) {
+      // 【改單偵測＋防退回保護】擴大比對所有核心欄位與備忘錄/加購，凡有修改或明確勾選「改單/改款更新」即標為「🔄 已修改待複查」並留存異動紀錄
+      if (colMap.reviewStatus && (String(reviewStatus).indexOf("待複查") >= 0 || data.isOrderRevision)) {
         try {
           var oldRowVals = sheet.getRange(foundRow, 1, 1, rowValues.length).getValues()[0];
           var oldStatus = String(oldRowVals[colMap.reviewStatus - 1] || "").trim();
-          if (oldStatus.indexOf("已複查") >= 0) {
-            var checkKeys = ["cakeSize", "flowerSpec", "totalPrice", "cakeFlavor", "inscription", "pickupTime", "flowerColor"];
-            var contentChanged = checkKeys.some(function(k) {
-              if (!colMap[k]) return false;
-              var oldV = String(oldRowVals[colMap[k] - 1] || "").trim();
-              var newV = String(rowValues[colMap[k] - 1] || "").trim();
-              return oldV !== newV;
-            });
-            if (!contentChanged) {
-              rowValues[colMap.reviewStatus - 1] = "✅ 已複查";
+          var checkKeys = [
+            "orderType", "cakeSize", "flowerSpec", "totalPrice", "cakeFlavor",
+            "inscription", "pickupTime", "flowerColor", "hasIceBag", "hasCutlery",
+            "hasCandle", "hasTopper", "sourceNote"
+          ];
+          var changedLabels = [];
+          var labelMap = {
+            orderType: "類別", cakeSize: "尺寸", flowerSpec: "花束規格", totalPrice: "金額",
+            cakeFlavor: "口味", inscription: "題字", pickupTime: "時間", flowerColor: "花色",
+            hasIceBag: "保冰袋", hasCutlery: "餐具", hasCandle: "蠟燭", hasTopper: "插牌", sourceNote: "款式/備註"
+          };
+          for (var ck = 0; ck < checkKeys.length; ck++) {
+            var kName = checkKeys[ck];
+            if (!colMap[kName]) continue;
+            var oldV = String(oldRowVals[colMap[kName] - 1] || "").trim();
+            var newV = String(rowValues[colMap[kName] - 1] || "").trim();
+            if (oldV !== newV) {
+              changedLabels.push(labelMap[kName] || kName);
             }
+          }
+          var contentChanged = changedLabels.length > 0 || Boolean(data.isOrderRevision) || Boolean(data.hasNewImage);
+          if (contentChanged) {
+            rowValues[colMap.reviewStatus - 1] = "🔄 已修改待複查";
+            if (colMap.sourceNote) {
+              var revStamp = "【已修改 " + Utilities.formatDate(new Date(), "GMT+8", "MM/dd HH:mm") + (changedLabels.length > 0 ? ("：" + changedLabels.join("、")) : "：改款/更新") + "】";
+              rowValues[colMap.sourceNote - 1] = revStamp + "\n" + String(rowValues[colMap.sourceNote - 1] || "");
+            }
+          } else if (oldStatus.indexOf("已複查") >= 0) {
+            rowValues[colMap.reviewStatus - 1] = "✅ 已複查";
           }
         } catch (protErr) {
           console.warn("reviewStatus protect warning: " + protErr.toString());
@@ -924,6 +980,9 @@ function doPost(e) {
       }
       sheet.getRange(foundRow, 1, 1, rowValues.length).setValues([rowValues]);
     } else {
+      if (colMap.reviewStatus && data.isOrderRevision) {
+        rowValues[colMap.reviewStatus - 1] = "🔄 已修改待複查";
+      }
       sheet.appendRow(rowValues);
     }
 
@@ -1144,10 +1203,11 @@ function separateOrdersByDate(sheet) {
 
     var statusVal = reviewColIdx >= 0 ? String(allRowValues[i][reviewColIdx] || "").trim() : "";
     var isChecked = statusVal.indexOf("已複查") >= 0;
-    var isPending = !isChecked && statusVal.indexOf("待複查") >= 0;
+    var isRevised = statusVal.indexOf("已修改") >= 0;
+    var isPending = !isChecked && !isRevised && statusVal.indexOf("待複查") >= 0;
 
     var rowColors = [];
-    var rowColor = isChecked ? "#DCFCE7" : colors[colorGroup];
+    var rowColor = isChecked ? "#DCFCE7" : (isRevised ? "#FFEDD5" : colors[colorGroup]);
     for (var c = 0; c < lastCol; c++) {
       if (isPending && c === reviewColIdx) {
         rowColors.push("#FEF9C3");

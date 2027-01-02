@@ -25,6 +25,36 @@ let detachedWindowId = null;
 const imageCache = new Map();
 const MAX_IMAGE_CACHE = 100;
 
+// 嘗試將 LINE OA 聊天縮圖網址升級為高畫質原圖網址（失敗時會自動退回原網址）
+function getHdLineImageCandidates(url) {
+  if (!url || typeof url !== 'string') return [];
+  const candidates = [];
+  const add = (u) => {
+    if (u && !candidates.includes(u)) candidates.push(u);
+  };
+
+  if (/line\.biz|line-scdn\.net/i.test(url)) {
+    // 1. chat.line.biz 常見縮圖路徑：.../content/preview -> .../content
+    if (/\/content\/preview(\?.*)?$/i.test(url)) {
+      add(url.replace(/\/content\/preview(\?.*)?$/i, '/content$1'));
+    }
+    // 2. 一般 /preview 結尾 -> 去除 /preview
+    if (/\/preview(\?.*)?$/i.test(url)) {
+      add(url.replace(/\/preview(\?.*)?$/i, '$1'));
+    }
+    // 3. 尺寸限制路徑如 /240x240 或 /f240x240 -> 嘗試原圖路徑
+    if (/\/(?:f?\d{2,3}x\d{2,3}|w\d{2,3})(\?.*)?$/i.test(url)) {
+      add(url.replace(/\/(?:f?\d{2,3}x\d{2,3}|w\d{2,3})(\?.*)?$/i, '$1'));
+    }
+    // 4. 移除 preview query 參數
+    if (/[?&]preview=(?:1|true)/i.test(url)) {
+      add(url.replace(/([?&])preview=(?:1|true)&?/i, '$1').replace(/[?&]$/, ''));
+    }
+  }
+  add(url);
+  return candidates;
+}
+
 async function fetchImageAsDataUrl(url) {
   if (!url) {
     return { success: false, error: 'Empty URL' };
@@ -40,22 +70,27 @@ async function fetchImageAsDataUrl(url) {
 
   try {
     let response = null;
-    const isLineInternal = url.includes('.line.biz');
+    const candidates = getHdLineImageCandidates(url);
 
-    try {
-      response = await fetch(url, {
-        method: 'GET',
-        credentials: isLineInternal ? 'include' : 'omit'
-      });
-    } catch (e1) {
-      // 容錯切換重試 (關閉 credentials 避免跨網域拒絕)
+    for (const targetUrl of candidates) {
+      const isLineInternal = targetUrl.includes('.line.biz');
+      let res = null;
       try {
-        response = await fetch(url, {
+        res = await fetch(targetUrl, {
           method: 'GET',
-          credentials: 'omit'
+          credentials: isLineInternal ? 'include' : 'omit'
         });
-      } catch (e2) {
-        throw new Error(e1.message || e2.message || 'Network fetch failed');
+      } catch (_) {
+        try {
+          res = await fetch(targetUrl, { method: 'GET', credentials: 'omit' });
+        } catch (_) {}
+      }
+      if (res && res.ok) {
+        const ct = (res.headers && res.headers.get && res.headers.get('content-type')) || '';
+        if (!ct || ct.toLowerCase().startsWith('image/') || targetUrl === url) {
+          response = res;
+          break;
+        }
       }
     }
 
@@ -572,6 +607,7 @@ if (typeof chrome !== 'undefined' && chrome.action && chrome.action.onClicked) {
 // Export for unit tests
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
+    getHdLineImageCandidates,
     fetchImageAsDataUrl,
     fetchWithTimeout,
     fetchWithRetry,
