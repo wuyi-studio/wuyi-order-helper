@@ -58,22 +58,33 @@ export function renderCardHtml(draft, imageDataUrls = []) {
     const firstLine = (lines[0] || '').trim();
     const sectionImgHtml = idx === imgSectionIdx ? imgGrid : '';
 
-    // For flower section without photos (e.g. "1️⃣ 線條包裝花束"), put emoji + first line together cleanly
-    if (sec.type === 'flower' && !sectionImgHtml && firstLine && !firstLine.startsWith('【')) {
-      const restText = lines.slice(1).join('\n').trim();
-      return `
-      <div class="section">
-        <div class="sec-head">${emoji} ${escapeHtml(firstLine)}</div>
-        ${restText ? `<div class="sec-body">${renderLines(restText)}</div>` : ''}
-      </div>
-    `;
+    let headerTitle = '';
+    let bodyText = cleanSec;
+
+    if (sec.type === 'flower') {
+      const isFlowerTitleLine = /^(?:💐|精緻包裝|透包|透明包裝|線條包裝|永生|乾燥|鮮花|花束|盆花|花禮|花盒)/.test(firstLine)
+        && !/色系|預算|襯紙|提袋/.test(firstLine);
+      if (isFlowerTitleLine) {
+        headerTitle = firstLine;
+        bodyText = lines.slice(1).join('\n').trim();
+      } else {
+        headerTitle = '💐精緻包裝花束';
+      }
+    } else {
+      const isCakeTitleLine = /^(?:🎂|客製化蛋糕|蛋糕款)/.test(firstLine);
+      if (isCakeTitleLine) {
+        headerTitle = firstLine;
+        bodyText = lines.slice(1).join('\n').trim();
+      } else {
+        headerTitle = '🎂客製化蛋糕';
+      }
     }
 
     return `
       <div class="section">
-        <div class="sec-head">${emoji}</div>
+        <div class="sec-head">${emoji} ${escapeHtml(headerTitle)}</div>
         ${sectionImgHtml}
-        <div class="sec-body">${renderLines(cleanSec)}</div>
+        ${bodyText ? `<div class="sec-body">${renderLines(bodyText)}</div>` : ''}
       </div>
     `;
   }).join('');
@@ -90,31 +101,32 @@ export function renderCardHtml(draft, imageDataUrls = []) {
     color: #1E293B;
     font-family: "Noto Sans CJK TC", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
     font-size: 18px;
+    font-weight: 400;
     line-height: 1.65;
     padding: 36px;
   }
-  .section { margin-bottom: 24px; }
+  .section { margin-bottom: 26px; }
   .section:last-child { margin-bottom: 0; }
-  .sec-head { font-size: 20px; font-weight: 700; color: #0F172A; margin-bottom: 10px; }
-  .img-grid { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 16px 0; }
+  .sec-head { font-size: 20px; font-weight: 400; color: #0F172A; margin-bottom: 12px; }
+  .img-grid { display: flex; flex-wrap: wrap; gap: 12px; margin: 6px 0 18px 0; }
   .photo {
-    width: 210px; height: 210px;
-    border-radius: 8px; overflow: hidden;
+    width: 240px; height: 240px;
+    border-radius: 12px; overflow: hidden;
     border: 1px solid #E2E8F0; background: #F8FAFC;
   }
-  .img-grid.count-2 .photo { width: 185px; height: 185px; }
-  .img-grid.count-3 .photo { width: 158px; height: 158px; }
+  .img-grid.count-2 .photo { width: 248px; height: 248px; }
+  .img-grid.count-3 .photo { width: 161px; height: 161px; }
   .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .ln { word-break: break-word; }
   .sp { height: 12px; }
   .addon-hi {
     display: inline-block;
-    background: #F5D0FE;
-    color: #701A75;
-    font-weight: 700;
-    padding: 2px 10px;
+    background: #F3E8FF;
+    color: #7E22CE;
+    font-weight: 500;
+    padding: 4px 12px;
     border-radius: 6px;
-    margin: 4px 0;
+    margin: 6px 0;
   }
 </style>
 </head>
