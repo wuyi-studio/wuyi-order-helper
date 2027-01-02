@@ -64,7 +64,37 @@ export async function pushLineMessage(to, messages, accessToken) {
   return res.json();
 }
 
-export function buildAdminConfirmFlex(draft, workerOrigin) {
+export function buildCustomerConfirmText(draft) {
+  const parsed = (draft && draft.parsed) || {};
+  const pickup = parsed.pickup || {};
+  const datePart = (pickup.date || pickup.dateTag || '').trim();
+  const timePart = (pickup.time || '').trim();
+  const pickupDateTime = [datePart, timePart].filter(Boolean).join(' ');
+  const totalNum = Number(draft && draft.totalPrice) || 0;
+  const priceText = totalNum > 0 ? totalNum.toLocaleString() : '';
+
+  return `收到囉～謝謝您 🫶🏻
+
+麻煩先幫我們確認以下資訊是否正確喔～
+
+❶取貨日期：${pickupDateTime}
+❷匯款金額收到：$${priceText}
+
+
+⚠️ 關於取貨日期與時間異動：
+▪️ 取貨前 7 天內，恕無法更改日期及時間。
+▪️ 若需更改，請於取貨前 7 天以上提前詢問，
+    我們會再確認是否能協助調整。
+
+──────────
+以上是您取貨出示的『預約取貨確認單』，建議先截圖保存喔！
+麻煩確認後回覆我們以上訂單『正確』或是『不正確 需修改』，謝謝您～
+
+⭐️ 當天完成後「無法重做」或是「修改樣式」喔！
+⭐️ 若有「特殊要求」或「客製細節」，請務必確認已明確標註在訂單上。`;
+}
+
+export function buildAdminConfirmFlex(draft, workerOrigin, headerPrefix = '📩 待收款訂單') {
   const parsed = draft.parsed || {};
   const pickup = parsed.pickup || {};
   const customer = parsed.customer || {};
@@ -79,18 +109,18 @@ export function buildAdminConfirmFlex(draft, workerOrigin) {
 
   return {
     type: 'flex',
-    altText: `📩 新待收款單：${dateStr} ${timeStr} ${displayName} (${totalStr})`,
+    altText: `${headerPrefix}：${dateStr} ${timeStr} ${displayName} (${totalStr})`,
     contents: {
       type: 'bubble',
       size: 'kilo',
       header: {
         type: 'box',
         layout: 'vertical',
-        backgroundColor: '#1E293B',
+        backgroundColor: headerPrefix.includes('匯款') ? '#9F1239' : '#1E293B',
         contents: [
           {
             type: 'text',
-            text: `📩 待收款訂單｜${typeLabel}`,
+            text: `${headerPrefix}｜${typeLabel}`,
             color: '#FFFFFF',
             weight: 'bold',
             size: 'sm'
@@ -169,10 +199,78 @@ export function buildAdminConfirmFlex(draft, workerOrigin) {
   };
 }
 
-export const CUSTOMER_CONFIRM_TEXT = `您好，已確認收到您的款項 💛
-以上是您取貨出示的『預約取貨確認單』，建議先截圖保存喔！
+export function buildPendingListFlex(pendingSummaries, workerOrigin) {
+  const items = (pendingSummaries || []).slice(0, 8);
+  const bodyContents = items.length === 0
+    ? [{ type: 'text', text: '目前沒有待收款訂單 ✨', size: 'sm', color: '#64748B' }]
+    : items.map((d) => {
+      const label = `${d.paymentReported ? '💸' : '⏳'} ${d.dateTag || d.pickupDate || '未定'} ${d.lineName || d.customerName || '顧客'} ($${Number(d.totalPrice || 0).toLocaleString()})`;
+      return {
+        type: 'button',
+        style: 'secondary',
+        height: 'sm',
+        margin: 'xs',
+        action: {
+          type: 'postback',
+          label: label.slice(0, 40),
+          data: `action=show_draft&draftId=${encodeURIComponent(d.id)}`
+        }
+      };
+    });
 
-麻煩確認後回覆我們以上訂單『正確』或是『不正確 需修改』，謝謝您～
-
-⭐️ 當天完成後「無法重做」或是「修改樣式」喔！
-⭐️ 若有「特殊要求」或「客製細節」，請務必確認已明確標註在訂單上。`;
+  return {
+    type: 'flex',
+    altText: `📋 目前共有 ${(pendingSummaries || []).length} 筆待收款訂單`,
+    contents: {
+      type: 'bubble',
+      size: 'kilo',
+      header: {
+        type: 'box',
+        layout: 'vertical',
+        backgroundColor: '#1E293B',
+        contents: [
+          {
+            type: 'text',
+            text: `📋 待收款清單（共 ${(pendingSummaries || []).length} 筆）`,
+            color: '#FFFFFF',
+            weight: 'bold',
+            size: 'sm'
+          }
+        ]
+      },
+      body: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'xs',
+        contents: [
+          {
+            type: 'text',
+            text: '點下方任一筆即可叫出確認單；也可輸入「/找 姓名」搜尋',
+            size: 'xs',
+            color: '#64748B',
+            wrap: true,
+            margin: 'none'
+          },
+          ...bodyContents
+        ]
+      },
+      footer: {
+        type: 'box',
+        layout: 'vertical',
+        contents: [
+          {
+            type: 'button',
+            style: 'primary',
+            color: '#9F1239',
+            height: 'sm',
+            action: {
+              type: 'uri',
+              label: '📱 開啟完整待收款看板',
+              uri: `${workerOrigin}/admin`
+            }
+          }
+        ]
+      }
+    }
+  };
+}

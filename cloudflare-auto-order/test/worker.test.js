@@ -1,8 +1,8 @@
 import assert from 'node:assert';
 import crypto from 'node:crypto';
 import Extractor from '../src/extractor.js';
-import { verifyLineSignature, buildAdminConfirmFlex } from '../src/line.js';
-import { renderCardHtml, renderMobileEditPage } from '../src/card-html.js';
+import { verifyLineSignature, buildAdminConfirmFlex, buildCustomerConfirmText, buildPendingListFlex } from '../src/line.js';
+import { renderCardHtml, renderMobileEditPage, renderAdminDashboardPage } from '../src/card-html.js';
 import { buildCardFilename } from '../src/gas.js';
 
 async function runTests() {
@@ -126,7 +126,32 @@ async function runTests() {
       imageKeys: []
     }, 'https://wuyi-auto-order.a0952015080.workers.dev');
     assert.ok(flex.altText.includes('0102 18:00 彭語涵✔️'), `Unexpected altText: ${flex.altText}`);
-    console.log('✅ Test 3 passed: Combined flower+cake order with inline 預估應付總額');
+
+    // Combined card places photo under 2️⃣ cake by default
+    const combinedCard = renderCardHtml({
+      flowerText: split.flowerText,
+      cakeText: split.cakeText,
+      cleanText: clean,
+      imagePlacement: 'cake'
+    }, ['data:image/png;base64,CAKEIMG']);
+    const idx2 = combinedCard.indexOf('2️⃣');
+    const idxImg = combinedCard.indexOf('data:image/png;base64,CAKEIMG');
+    assert.ok(idx2 > 0 && idxImg > idx2, 'Combined card must place reference image under 2️⃣ cake by default');
+
+    // Customer confirmation text merges Image 1 (auto-filled date/time & amount) + original notice
+    const confirmMsg = buildCustomerConfirmText({ parsed, totalPrice: 1230 });
+    assert.ok(confirmMsg.includes('收到囉～謝謝您'), 'Must include Image 1 greeting');
+    assert.ok(confirmMsg.includes('❶取貨日期：2027-01-02 18:00'), 'Must auto-fill pickup date + time');
+    assert.ok(confirmMsg.includes('❷匯款金額收到：$1,230'), 'Must auto-fill payment amount');
+    assert.ok(confirmMsg.includes('當天完成後「無法重做」'), 'Must include original non-modifiable notice');
+
+    // Pending list Flex & Admin Dashboard HTML
+    const listFlex = buildPendingListFlex([{ id: 'draft_002', dateTag: '0102', lineName: '彭語涵✔️', totalPrice: 430, paymentReported: true }], 'https://wuyi-auto-order.a0952015080.workers.dev');
+    assert.strictEqual(listFlex.type, 'flex');
+    const adminHtml = renderAdminDashboardPage();
+    assert.ok(adminHtml.includes('/api/admin/drafts'), 'Admin dashboard must fetch /api/admin/drafts');
+
+    console.log('✅ Test 3 passed: Combined flower+cake order, Image 1+notice text, 2️⃣ photo placement & /admin dashboard');
   }
 
   console.log('🎉 All Cloudflare Auto-Order Worker tests passed!');
