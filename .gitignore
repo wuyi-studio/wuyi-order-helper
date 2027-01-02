@@ -1,0 +1,9 @@
+.DS_Store
+*/.DS_Store
+.superpowers/
+node_modules/
+**/node_modules/
+cloudflare-auto-order/dist/
+cloudflare-auto-order/.wrangler/
+cloudflare-auto-order/.dev.vars
+*.log

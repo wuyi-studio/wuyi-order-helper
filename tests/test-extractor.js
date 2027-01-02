@@ -319,6 +319,56 @@ Raini
   assert.ok(!splitCakeFirst.cakeText.includes('精緻包裝花束'), 'cakeText must not swallow flower section');
   assert.ok(!splitCakeFirst.flowerText.includes('蛋糕尺寸：4吋'), 'flowerText must not swallow cake section');
 
+  // ==========================================
+  // Test Case 8: Combined Flower + Cake with Inline "預估應付總額" Between 1️⃣ and 2️⃣
+  // ==========================================
+  console.log('Testing Case 8: Combined Flower + Cake with Inline 預估應付總額');
+  const combinedInlineTotal = `1️⃣ 
+💐透包花束 $390
+↳ 花材色系:白+藍+黃
+↳ 加購提袋
+－－－－－－－－－－－－－
+    預估應付總額：$430
+ 
+2️⃣  
+
+圖款，
+星星糖珠、銀色糖珠點綴
+題字：happy birthday
+ 
+蛋糕尺寸：愛心🍔
+蛋糕口味：焙茶戚風＋當季水果＋原味奶油
+ 
+加購：2人餐具、銀色扭曲蠟燭
+ 
+
+取貨日期：2027-01-02
+取貨時間：18:00
+自取地點：台南市中西區友愛街９３號
+ 
+訂購人 LINE 名稱：彭語涵✔️
+訂購人姓名：彭語涵
+訂購人電話：0926719238`;
+
+  assert.strictEqual(Extractor.hasAllOrderRequiredFields(combinedInlineTotal), true);
+  const cleanInline = Extractor.cleanOrderTextWithoutPricing(combinedInlineTotal);
+  assert.ok(cleanInline.includes('2️⃣'), 'cleanOrderTextWithoutPricing must keep 2️⃣ cake section');
+  assert.ok(cleanInline.includes('2027-01-02'), 'cleanOrderTextWithoutPricing must keep pickup date');
+  assert.ok(cleanInline.includes('0926719238'), 'cleanOrderTextWithoutPricing must keep phone');
+  assert.ok(!cleanInline.includes('預估應付總額'), 'cleanOrderTextWithoutPricing must strip inline subtotal line');
+
+  const splitInline = Extractor.splitOrderText(cleanInline);
+  assert.ok(splitInline.flowerText.includes('透包花束'), 'flowerText must include flower section');
+  assert.ok(splitInline.cakeText.includes('焙茶戚風'), 'cakeText must include cake section');
+
+  const parsedInline = Extractor.parseOrderText(cleanInline);
+  assert.strictEqual(parsedInline.orderType, 'combined');
+  assert.strictEqual(parsedInline.pickup.dateTag, '0102');
+  assert.strictEqual(parsedInline.pickup.time, '18:00');
+  assert.strictEqual(parsedInline.customer.name, '彭語涵');
+  assert.strictEqual(parsedInline.customer.lineName, '彭語涵✔️');
+  assert.strictEqual(parsedInline.customer.phone, '0926719238');
+
   console.log('✅ All Extractor Engine tests passed successfully!');
 }
 

@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "wuyi-auto-order",
+  "main": "src/index.js",
+  "compatibility_date": "2027-01-02",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "browser": {
+    "binding": "BROWSER"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "ORDER_KV",
+      "id": "24a0d4c6ab924be48cb2e920a326bdbf"
+    }
+  ],
+  "vars": {
+    "GAS_WEBHOOK_URL": "https://script.google.com/macros/s/AKfycbyWmZqHYc1THus_JRa54ZDsU3rRck4r4snh_7B3mzjjKXrNLIUTWmibCQQloiSXefL_kQ/exec",
+    "DRIVE_FOLDER_ID": "1aFAvK33ML41x0JgHlCF6WcA6006Emq4J"
+  }
+}
